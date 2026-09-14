@@ -21,6 +21,7 @@ struct PasswordPanelView: View {
     @State private var saveForTouchID = false
     @State private var hasSaved = false
     @State private var isAuthenticating = false
+    @State private var isSaving = false
     @Environment(\.locale) private var locale
 
     /// Touch ID is offered only for a prompt that opens a key file (`request.key`), only when
@@ -81,7 +82,14 @@ struct PasswordPanelView: View {
                 }
                 // Offered only when there is nothing saved yet: with a password already on file,
                 // the useful control is Touch ID above, not a second way to store the same thing.
-                if mayUseTouchID, !hasSaved {
+                // `request.error == nil` restricts saving to a FIRST attempt, and that is what
+                // makes the compensating `forget()` in `.task` above sufficient. The core retries
+                // at most three times and shows no panel after the last failure
+                // (`keystore.rs`'s `for _ in 0..3`, falling through to `PasswordEnterCanceled`),
+                // so a password saved on the final attempt would have nothing left to clean it
+                // up. Only attempt 1 can save, and any failure of attempt 1 is always followed by
+                // another panel that deletes it.
+                if mayUseTouchID, !hasSaved, request.error == nil {
                     Toggle("Save for Touch ID", isOn: $saveForTouchID)
                         .toggleStyle(.checkbox)
                 }
@@ -95,7 +103,7 @@ struct PasswordPanelView: View {
                     .keyboardShortcut(.defaultAction)
                     // Matches the original: an empty password does nothing rather than being
                     // treated as an answer, so there is nothing to submit yet.
-                    .disabled(password.isEmpty)
+                    .disabled(password.isEmpty || isSaving)
             }
         }
         .padding(20)
@@ -109,7 +117,7 @@ struct PasswordPanelView: View {
             // Keychain it is now known to be wrong, so it goes — otherwise Touch ID would keep
             // confidently offering a password that cannot open this file, and the person would
             // have no way to get past it but to turn the feature off.
-            if request.error != nil, let key = request.key {
+            if touchIDUnlock, request.error != nil, let key = request.key {
                 SavedPasswordStore.forget(path: key.path, alias: key.alias)
             }
             guard mayUseTouchID, let key = request.key else { return }
@@ -119,14 +127,22 @@ struct PasswordPanelView: View {
 
     private func submit() {
         guard !password.isEmpty else { return }
-        // Saved before the answer goes back, because this view is torn down the moment it does.
-        // If the password turns out to be wrong, the retry prompt's own `.task` deletes it
-        // again — see Step 2. That is the whole correctness argument for saving this early.
-        if saveForTouchID, let key = request.key {
-            let password = password
-            Task { await SavedPasswordStore.save(password: password, path: key.path, alias: key.alias) }
+        let answer = PasswordAnswer(password: password, remember: remember)
+        guard saveForTouchID, let key = request.key else {
+            onSubmit(answer)
+            return
         }
-        onSubmit(PasswordAnswer(password: password, remember: remember))
+        // Awaited before answering, not fire-and-forget: the compensating `forget()` in the next
+        // panel's `.task` can only undo a save that has already landed. Answering first would
+        // race a local Keychain write against the core's wrong-password round trip, and on the
+        // losing side the bad password would survive the very cleanup meant to remove it.
+        let password = password
+        isSaving = true
+        Task {
+            _ = await SavedPasswordStore.save(password: password, path: key.path, alias: key.alias)
+            isSaving = false
+            onSubmit(answer)
+        }
     }
 
     /// Fills the field from the Keychain after a fingerprint, then answers with it.
