@@ -13,7 +13,7 @@ use crate::dispatch::Ctx;
 use crate::error::{Result, RpcError};
 use crate::model::{Request, Response};
 use crate::origin::Origin;
-use crate::ui::PasswordRequest;
+use crate::ui::{KeyRef, PasswordRequest};
 use openimzo_crypto::PrivateKey;
 use openimzo_keys::session::{PASSWORD_TTL_REMEMBERED, PASSWORD_TTL_TRANSIENT};
 use openimzo_keys::{KeyInfo, SessionType};
@@ -458,6 +458,13 @@ where
             }
         }
     }
+    // Resolved once here rather than at each of the six call sites: every one
+    // of them already passes the session `id`, and the session is the only
+    // place that reliably knows both halves of the identity.
+    let key_ref = ctx.sessions.get(id).and_then(|data| match (data.key_store_path, data.key_store_alias) {
+        (Some(path), Some(alias)) => Some(KeyRef { path: path.display().to_string(), alias }),
+        _ => None,
+    });
     let mut last_error = None;
     // Attempts are capped at 3, after which the call answers -5000 rather
     // than leaving the page waiting on a reply that never comes.
@@ -467,6 +474,7 @@ where
             subject: subject.to_string(),
             error: last_error.take(),
             allow_remember: may_remember,
+            key: key_ref.clone(),
         };
         let answer = ctx.ui.ask_password(request).await.map_err(|_| RpcError::PasswordEnterCanceled)?;
         let attempt_password = answer.password.clone();
@@ -493,8 +501,13 @@ where
 /// the session's password cache, matching the original's own two-argument
 /// password prompt: always prompts, never caches, no checkbox.
 pub(super) async fn ask_new_password(ctx: &Ctx, origin: &Origin, subject: &str) -> Result<Zeroizing<String>> {
-    let request =
-        PasswordRequest { origin: origin.domain.clone(), subject: subject.to_string(), error: None, allow_remember: false };
+    let request = PasswordRequest {
+        origin: origin.domain.clone(),
+        subject: subject.to_string(),
+        error: None,
+        allow_remember: false,
+        key: None,
+    };
     let answer = ctx.ui.ask_password(request).await.map_err(|_| RpcError::PasswordEnterCanceled)?;
     Ok(answer.password)
 }

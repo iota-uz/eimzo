@@ -13,6 +13,14 @@ use std::fmt;
 use std::sync::Arc;
 use zeroize::Zeroizing;
 
+/// The FFI mirror of `openimzo_rpc::ui::KeyRef` — this crate's own record, as
+/// every other type here is, because the two sides carry different things.
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct KeyRef {
+    pub path: String,
+    pub alias: String,
+}
+
 /// What the person needs to answer a password prompt. `id` correlates this
 /// one prompt with the `cancel` call if its deadline passes unanswered.
 #[derive(Clone, Debug, uniffi::Record)]
@@ -25,6 +33,10 @@ pub struct PasswordRequest {
     /// without guessing which one applies.
     pub subject: String,
     pub allow_remember: bool,
+    /// The key file this password opens, or `None` when the prompt creates a
+    /// password rather than uses one. The shell files a saved password under
+    /// this, and must offer nothing when it is absent.
+    pub key: Option<KeyRef>,
     /// Set when a previous attempt was rejected, so the panel can show why.
     pub error: Option<String>,
     /// Seconds until the broker gives up waiting and abandons the prompt.
@@ -197,6 +209,7 @@ impl openimzo_rpc::ui::UiDelegate for UiDelegateAdapter {
             origin: request.origin,
             subject: request.subject,
             allow_remember: request.allow_remember,
+            key: request.key.map(|k| KeyRef { path: k.path, alias: k.alias }),
             error: request.error,
             deadline_secs: deadline_secs(),
         };

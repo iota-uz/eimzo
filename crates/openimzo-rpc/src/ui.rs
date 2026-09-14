@@ -23,6 +23,18 @@ pub const TURN_WAIT_TIMEOUT: Duration = Duration::from_secs(90);
 /// request is refused immediately rather than joining an unbounded queue.
 pub const MAX_WAITING: usize = 8;
 
+/// Which key file a password prompt is for, when it is for opening one at all.
+///
+/// `path` and `alias` together, never either alone: one PFX can hold several
+/// aliases, so the path by itself does not identify what a password opens.
+/// This is what the shell files a saved password under, which is why the two
+/// travel as one value rather than two parallel `Option`s that could desync.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeyRef {
+    pub path: String,
+    pub alias: String,
+}
+
 #[derive(Clone, Debug)]
 pub struct PasswordRequest {
     /// Site the request is on behalf of, e.g. `my.gov.uz`.
@@ -33,6 +45,10 @@ pub struct PasswordRequest {
     pub error: Option<String>,
     /// Whether to offer "remember for 6 hours".
     pub allow_remember: bool,
+    /// The key file this password opens, when it opens one. `None` for the
+    /// two new-password prompts in `change_password`, which create a password
+    /// rather than use one — nothing there could be saved and re-offered.
+    pub key: Option<KeyRef>,
 }
 
 #[derive(Clone)]
