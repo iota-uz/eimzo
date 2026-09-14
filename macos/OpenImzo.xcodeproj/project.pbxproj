@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		0E44054A2FAC12021D37E70C /* RequestPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAB91E9229CB74BB094FF90C /* RequestPanel.swift */; };
+		10AFF18AF01634298DE3B2BD /* SavedPasswordStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CC67F9EA83578187F82A2D7 /* SavedPasswordStore.swift */; };
 		1334C1746FCFEDC56F1C5CD5 /* ActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DBDFF8EAEF5D36691E839AC /* ActivityView.swift */; };
 		1CE37C4B388D87AD12FB6FAA /* ConfirmPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84F9C3E1FB6D6037B032CA5E /* ConfirmPanels.swift */; };
 		1F70FBD780E16F85A1114840 /* SitesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89474E6D1011188D7D76172B /* SitesView.swift */; };
@@ -57,6 +58,7 @@
 		5383028CE76367D1E12A5F85 /* PasswordPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordPanel.swift; sourceTree = "<group>"; };
 		5708D7AB19448F852362FEDB /* UpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateChecker.swift; sourceTree = "<group>"; };
 		590D2A91A3EDC2D539B4481C /* AppIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIdentity.swift; sourceTree = "<group>"; };
+		5CC67F9EA83578187F82A2D7 /* SavedPasswordStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedPasswordStore.swift; sourceTree = "<group>"; };
 		6AFDD9FE2A2E4BA6074FFEFE /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 		6B0F458F419F0CC09C7A1D56 /* EventPump.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventPump.swift; sourceTree = "<group>"; };
 		6B14E3EA10185A8124C50EF7 /* openimzoFFI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; path = openimzoFFI.framework; sourceTree = "<group>"; };
@@ -177,6 +179,7 @@
 				6B0F458F419F0CC09C7A1D56 /* EventPump.swift */,
 				DD0D9764D02497877FB12D49 /* MacPlatform.swift */,
 				0CD6AF3819FC672577D8C57F /* MacUiDelegate.swift */,
+				5CC67F9EA83578187F82A2D7 /* SavedPasswordStore.swift */,
 				204DBB6485F82F013FF6064E /* TCPProbe.swift */,
 				14CE38D338AA8A2760370AED /* TrustInstaller.swift */,
 				5708D7AB19448F852362FEDB /* UpdateChecker.swift */,
@@ -323,6 +326,7 @@
 				2D63333174E2F396C424B754 /* PasswordPanel.swift in Sources */,
 				B813FBFA44C6B818316D2373 /* PermissionPanel.swift in Sources */,
 				0E44054A2FAC12021D37E70C /* RequestPanel.swift in Sources */,
+				10AFF18AF01634298DE3B2BD /* SavedPasswordStore.swift in Sources */,
 				817E177D3F951BD13D1280F5 /* SettingsView.swift in Sources */,
 				1F70FBD780E16F85A1114840 /* SitesView.swift in Sources */,
 				94799042F4F039CF896E595F /* TCPProbe.swift in Sources */,

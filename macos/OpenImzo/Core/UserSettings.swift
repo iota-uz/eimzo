@@ -35,6 +35,19 @@ enum UserSettings {
     /// into two different views is how two spellings of one preference begin.
     static let maskSensitiveDataKey = "maskSensitiveData"
 
+    /// Whether a password prompt may offer Touch ID in place of typing.
+    ///
+    /// A key rather than a property, same as `maskSensitiveDataKey`: Settings and the password
+    /// panel both bind to it through `@AppStorage`, which is what makes switching it off take
+    /// effect on the next prompt without anything having to notify anyone.
+    ///
+    /// Off by default, unlike `automaticUpdateChecks`. An out-of-date signing client is a
+    /// security problem whether or not its owner thought about it, so that one defaults on;
+    /// this one moves where a signing password lives, which is a decision only its owner can
+    /// make. Nothing is ever saved until this is switched on *and* a password prompt is answered
+    /// with the box ticked.
+    static let touchIDUnlockKey = "touchIDUnlock"
+
     /// The bundle identifier this app shipped under before the OpenImzo rename
     /// (`macos/project.yml`, before this task). Read only by `migrateLegacyDefaults()`.
     private static let legacyBundleIdentifier = "uz.eimzo-renewed.app"
