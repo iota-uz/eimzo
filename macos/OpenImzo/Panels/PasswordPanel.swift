@@ -17,6 +17,19 @@ struct PasswordPanelView: View {
     @State private var password = ""
     @State private var remember = false
     @FocusState private var passwordFocused: Bool
+    @AppStorage(UserSettings.touchIDUnlockKey) private var touchIDUnlock = false
+    @State private var saveForTouchID = false
+    @State private var hasSaved = false
+    @State private var isAuthenticating = false
+    @Environment(\.locale) private var locale
+
+    /// Touch ID is offered only for a prompt that opens a key file (`request.key`), only when
+    /// the core would allow remembering at all (`allowRemember` — false for `verify_password`,
+    /// which by contract always asks), and only when the person has switched it on. Each of the
+    /// three is a separate reason not to offer it.
+    private var mayUseTouchID: Bool {
+        touchIDUnlock && request.allowRemember && request.key != nil && SavedPasswordStore.isBiometryAvailable()
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -53,8 +66,23 @@ struct PasswordPanelView: View {
                         .foregroundStyle(.red)
                 }
 
+                if mayUseTouchID, hasSaved {
+                    Button {
+                        unlockWithTouchID()
+                    } label: {
+                        Label("Use Touch ID", systemImage: "touchid")
+                    }
+                    .disabled(isAuthenticating)
+                }
+
                 if request.allowRemember {
                     Toggle("Remember for 6 hours", isOn: $remember)
+                        .toggleStyle(.checkbox)
+                }
+                // Offered only when there is nothing saved yet: with a password already on file,
+                // the useful control is Touch ID above, not a second way to store the same thing.
+                if mayUseTouchID, !hasSaved {
+                    Toggle("Save for Touch ID", isOn: $saveForTouchID)
                         .toggleStyle(.checkbox)
                 }
             }
@@ -76,10 +104,45 @@ struct PasswordPanelView: View {
         // `WindowKeyObserver`. This exact bug (keystrokes not reaching the field) was found
         // twice already with the runloop-hop version this replaced.
         .background(WindowKeyObserver { passwordFocused = true })
+        .task {
+            // A retry means the previous attempt was rejected. If that password came from the
+            // Keychain it is now known to be wrong, so it goes — otherwise Touch ID would keep
+            // confidently offering a password that cannot open this file, and the person would
+            // have no way to get past it but to turn the feature off.
+            if request.error != nil, let key = request.key {
+                SavedPasswordStore.forget(path: key.path, alias: key.alias)
+            }
+            guard mayUseTouchID, let key = request.key else { return }
+            hasSaved = SavedPasswordStore.hasSavedPassword(path: key.path, alias: key.alias)
+        }
     }
 
     private func submit() {
         guard !password.isEmpty else { return }
+        // Saved before the answer goes back, because this view is torn down the moment it does.
+        // If the password turns out to be wrong, the retry prompt's own `.task` deletes it
+        // again — see Step 2. That is the whole correctness argument for saving this early.
+        if saveForTouchID, let key = request.key {
+            let password = password
+            Task { await SavedPasswordStore.save(password: password, path: key.path, alias: key.alias) }
+        }
         onSubmit(PasswordAnswer(password: password, remember: remember))
+    }
+
+    /// Fills the field from the Keychain after a fingerprint, then answers with it.
+    ///
+    /// Deliberately still an explicit answer rather than an automatic one: the panel has already
+    /// named the site that asked, and a person pressing this button is consenting to this
+    /// request, not to every future one. Nothing here bypasses the panel.
+    private func unlockWithTouchID() {
+        guard let key = request.key else { return }
+        isAuthenticating = true
+        Task {
+            let reason = locale.localizedAppString("Unlock the password for this key")
+            let saved = await SavedPasswordStore.load(path: key.path, alias: key.alias, reason: reason)
+            isAuthenticating = false
+            guard let saved else { return }
+            onSubmit(PasswordAnswer(password: saved, remember: remember))
+        }
     }
 }
