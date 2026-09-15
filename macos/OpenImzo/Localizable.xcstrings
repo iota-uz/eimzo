@@ -5061,24 +5061,24 @@
         }
       }
     },
-    "A password you choose to save is kept in this Mac's login keychain, protected by Touch ID. It never syncs to iCloud and never leaves this Mac. The website still has to ask, and you still have to approve each request.": {
+    "A password you choose to save is kept in this Mac's login keychain, protected by Touch ID. It is never sent anywhere and never syncs to iCloud. The website still has to ask, and you still have to approve each request.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A password you choose to save is kept in this Mac's login keychain, protected by Touch ID. It never syncs to iCloud and never leaves this Mac. The website still has to ask, and you still have to approve each request."
+            "value": "A password you choose to save is kept in this Mac's login keychain, protected by Touch ID. It is never sent anywhere and never syncs to iCloud. The website still has to ask, and you still have to approve each request."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сохранённый пароль хранится в связке ключей этого Mac и защищён Touch ID. Он не синхронизируется с iCloud и не покидает этот Mac. Сайт по-прежнему должен запросить доступ, а вы — подтвердить каждый запрос."
+            "value": "Сохранённый пароль хранится в связке ключей этого Mac и защищён Touch ID. Он никуда не отправляется и не синхронизируется с iCloud. Сайт по-прежнему должен запросить доступ, а вы — подтвердить каждый запрос."
           }
         },
         "uz": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saqlangan parol shu Mac kalitlar majmuasida saqlanadi va Touch ID bilan himoyalanadi. U iCloud bilan sinxronlanmaydi va bu Macdan chiqmaydi. Sayt baribir soʻrashi kerak, siz esa har bir soʻrovni tasdiqlaysiz."
+            "value": "Saqlangan parol shu Mac kalitlar majmuasida saqlanadi va Touch ID bilan himoyalanadi. U hech qayerga yuborilmaydi va iCloud bilan sinxronlanmaydi. Sayt baribir soʻrashi kerak, siz esa har bir soʻrovni tasdiqlaysiz."
           }
         }
       }

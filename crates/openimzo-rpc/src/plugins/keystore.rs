@@ -474,6 +474,7 @@ where
             subject: subject.to_string(),
             error: last_error.take(),
             allow_remember: may_remember,
+            allow_saved: !force,
             key: key_ref.clone(),
         };
         let answer = ctx.ui.ask_password(request).await.map_err(|_| RpcError::PasswordEnterCanceled)?;
@@ -506,6 +507,7 @@ pub(super) async fn ask_new_password(ctx: &Ctx, origin: &Origin, subject: &str) 
         subject: subject.to_string(),
         error: None,
         allow_remember: false,
+        allow_saved: false,
         key: None,
     };
     let answer = ctx.ui.ask_password(request).await.map_err(|_| RpcError::PasswordEnterCanceled)?;

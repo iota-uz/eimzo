@@ -305,9 +305,10 @@ struct KeyDetailPanel: View {
     let onToggleReveal: () -> Void
     let maskingEnabled: Bool
 
+    @State private var hasSavedPassword = false
+
     var body: some View {
         let shown = KeyPresentation(key, unlocked: coreEngine.unlockedSummary(for: key))
-        let hasSavedPassword = SavedPasswordStore.hasSavedPassword(path: key.fullPath, alias: key.alias)
         Form {
             if maskingEnabled {
                 Section {
@@ -392,6 +393,7 @@ struct KeyDetailPanel: View {
                     }
                     Button("Forget Saved Password") {
                         SavedPasswordStore.forget(path: key.fullPath, alias: key.alias)
+                        hasSavedPassword = false
                     }
                 }
             }
@@ -408,6 +410,12 @@ struct KeyDetailPanel: View {
             }
         }
         .formStyle(.grouped)
+        .task(id: key.fullPath + "\u{0}" + key.alias) {
+            // Re-read whenever the selected key changes, not just on first appearance: the panel
+            // is reused across selections, so a stale value from the previously selected key
+            // would otherwise decide whether this one shows a saved-password row.
+            hasSavedPassword = SavedPasswordStore.hasSavedPassword(path: key.fullPath, alias: key.alias)
+        }
     }
 }
 
@@ -549,6 +557,11 @@ private struct ChangePasswordSheet: View {
         Task {
             do {
                 try await coreEngine.changePassword(path: key.fullPath, old: oldPassword, new: newPassword)
+                // A PFX password is per FILE, not per alias, so every alias of this path is now
+                // wrong — forget them all, not just the one the row happened to be showing.
+                for entry in coreEngine.keys where entry.fullPath == key.fullPath {
+                    SavedPasswordStore.forget(path: entry.fullPath, alias: entry.alias)
+                }
                 isWorking = false
                 dismiss()
             } catch let error as EngineError {

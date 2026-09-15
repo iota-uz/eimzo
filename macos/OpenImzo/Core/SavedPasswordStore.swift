@@ -16,13 +16,25 @@ import os
 /// * `.biometryCurrentSet`, not `.biometryAny`: adding a fingerprint to the Mac invalidates every
 ///   item stored here, which is the point — someone who can enrol a finger could otherwise grant
 ///   themselves every saved signing password.
-/// * `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`: never synchronises to iCloud, never leaves
-///   this Mac, and is not included in an unencrypted backup. A national-ID signing password must
-///   not become cloud-recoverable as a side effect of convenience.
+/// * `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` states the intent that this secret is
+///   device-bound. Be precise about what actually delivers it today: this app does not pass
+///   `kSecUseDataProtectionKeychain`, so items live in the file-based login keychain, where
+///   `kSecAttrAccessible*` is inert. What genuinely keeps the secret off iCloud is
+///   `kSecAttrSynchronizable` being unset, which defaults to false, plus that keychain not
+///   participating in iCloud Keychain at all. The attribute is kept so the policy is already
+///   correct on the day this app can opt into the data protection keychain — which needs a
+///   keychain-access-group entitlement, an embedded provisioning profile and a real Team ID.
 /// * `.deviceOwnerAuthenticationWithBiometrics`, never `.deviceOwnerAuthentication`: no passcode
-///   fallback. The fallback is typing the real password, which is strictly stronger than letting
-///   a laptop login password stand in for a signing key's own.
+///   fallback. The fallback is typing the real password, which is strictly stronger than letting a
+///   laptop login password stand in for a signing key's own.
 enum SavedPasswordStore {
+    /// UNVERIFIED on this storage domain, and deliberately recorded rather than assumed: whether
+    /// `.biometryCurrentSet` is honoured here (a new fingerprint must invalidate every saved
+    /// password) or silently degraded to `.biometryAny`, and whether the access control is bound to
+    /// this Mac's Secure Enclave. Both are guaranteed in the data protection keychain; neither is
+    /// established in the file-based one. Until a hardware test settles it, no user-facing text may
+    /// promise that the stored secret cannot be recovered on another Mac.
+    ///
     /// One service for every saved password; the account distinguishes them.
     private static let service = "io.github.ganiyevuz.openimzo.saved-password"
 

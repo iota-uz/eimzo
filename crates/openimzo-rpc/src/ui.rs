@@ -45,6 +45,13 @@ pub struct PasswordRequest {
     pub error: Option<String>,
     /// Whether to offer "remember for 6 hours".
     pub allow_remember: bool,
+    /// Whether a saved-password unlock (the shell's own Touch ID feature) may be offered.
+    ///
+    /// Deliberately NOT `allow_remember`. That one folds two unrelated things together: this call
+    /// must always re-ask (`force`, i.e. `verify_password`), and the person switched off the
+    /// six-hour in-memory cache. Only the first is a reason to refuse a saved password — someone
+    /// who declines a plaintext RAM cache is precisely who benefits from a hardware-gated one.
+    pub allow_saved: bool,
     /// The key file this password opens, when it opens one. `None` for the
     /// two new-password prompts in `change_password`, which create a password
     /// rather than use one — nothing there could be saved and re-offered.

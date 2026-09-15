@@ -162,7 +162,7 @@ struct SettingsView: View {
                     }
                     Toggle("Unlock With Touch ID", isOn: $touchIDUnlock)
                         .disabled(!SavedPasswordStore.isBiometryAvailable())
-                    Text("A password you choose to save is kept in this Mac's login keychain, protected by Touch ID. It never syncs to iCloud and never leaves this Mac. The website still has to ask, and you still have to approve each request.")
+                    Text("A password you choose to save is kept in this Mac's login keychain, protected by Touch ID. It is never sent anywhere and never syncs to iCloud. The website still has to ask, and you still have to approve each request.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     if !SavedPasswordStore.isBiometryAvailable() {

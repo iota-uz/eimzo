@@ -24,12 +24,16 @@ struct PasswordPanelView: View {
     @State private var isSaving = false
     @Environment(\.locale) private var locale
 
-    /// Touch ID is offered only for a prompt that opens a key file (`request.key`), only when
-    /// the core would allow remembering at all (`allowRemember` — false for `verify_password`,
-    /// which by contract always asks), and only when the person has switched it on. Each of the
-    /// three is a separate reason not to offer it.
+    /// Touch ID is offered only for a prompt that opens a key file (`request.key`), only when the
+    /// core says a saved password is acceptable for this call (`allowSaved` — false for
+    /// `verify_password`, which by contract always asks), and only when the person switched it on
+    /// and this Mac actually has enrolled biometry.
+    ///
+    /// Deliberately `allowSaved`, not `allowRemember`: the latter is also false whenever the
+    /// six-hour in-memory cache is switched off, which would silently disable this feature for
+    /// exactly the people who most want it.
     private var mayUseTouchID: Bool {
-        touchIDUnlock && request.allowRemember && request.key != nil && SavedPasswordStore.isBiometryAvailable()
+        touchIDUnlock && request.allowSaved && request.key != nil && SavedPasswordStore.isBiometryAvailable()
     }
 
     var body: some View {

@@ -33,6 +33,9 @@ pub struct PasswordRequest {
     /// without guessing which one applies.
     pub subject: String,
     pub allow_remember: bool,
+    /// Whether the shell may offer a saved-password unlock. See `openimzo_rpc::ui::PasswordRequest
+    /// ::allow_saved` — deliberately independent of `allow_remember`.
+    pub allow_saved: bool,
     /// The key file this password opens, or `None` when the prompt creates a
     /// password rather than uses one. The shell files a saved password under
     /// this, and must offer nothing when it is absent.
@@ -209,6 +212,7 @@ impl openimzo_rpc::ui::UiDelegate for UiDelegateAdapter {
             origin: request.origin,
             subject: request.subject,
             allow_remember: request.allow_remember,
+            allow_saved: request.allow_saved,
             key: request.key.map(|k| KeyRef { path: k.path, alias: k.alias }),
             error: request.error,
             deadline_secs: deadline_secs(),
