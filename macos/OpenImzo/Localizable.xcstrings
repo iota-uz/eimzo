@@ -4884,6 +4884,226 @@
           }
         }
       }
+    },
+    "Use Touch ID": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Touch ID"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использовать Touch ID"
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch ID dan foydalanish"
+          }
+        }
+      }
+    },
+    "Save for Touch ID": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save for Touch ID"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить для Touch ID"
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch ID uchun saqlash"
+          }
+        }
+      }
+    },
+    "Unlock the password for this key": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock the password for this key"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разблокировать пароль для этого ключа"
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ushbu kalit uchun parolni oching"
+          }
+        }
+      }
+    },
+    "Unlock With Touch ID": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock With Touch ID"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разблокировать через Touch ID"
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch ID bilan ochish"
+          }
+        }
+      }
+    },
+    "Forget All Saved Passwords": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forget All Saved Passwords"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Забыть все сохранённые пароли"
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saqlangan barcha parollarni oʻchirish"
+          }
+        }
+      }
+    },
+    "Forget Saved Password": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forget Saved Password"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Забыть сохранённый пароль"
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saqlangan parolni oʻchirish"
+          }
+        }
+      }
+    },
+    "Saved password": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved password"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранённый пароль"
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saqlangan parol"
+          }
+        }
+      }
+    },
+    "Kept behind Touch ID": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept behind Touch ID"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Защищён Touch ID"
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch ID bilan himoyalangan"
+          }
+        }
+      }
+    },
+    "A password you choose to save is kept in this Mac's login keychain, protected by Touch ID. It never syncs to iCloud and never leaves this Mac. The website still has to ask, and you still have to approve each request.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A password you choose to save is kept in this Mac's login keychain, protected by Touch ID. It never syncs to iCloud and never leaves this Mac. The website still has to ask, and you still have to approve each request."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранённый пароль хранится в связке ключей этого Mac и защищён Touch ID. Он не синхронизируется с iCloud и не покидает этот Mac. Сайт по-прежнему должен запросить доступ, а вы — подтвердить каждый запрос."
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saqlangan parol shu Mac kalitlar majmuasida saqlanadi va Touch ID bilan himoyalanadi. U iCloud bilan sinxronlanmaydi va bu Macdan chiqmaydi. Sayt baribir soʻrashi kerak, siz esa har bir soʻrovni tasdiqlaysiz."
+          }
+        }
+      }
+    },
+    "This Mac has no Touch ID, or no fingerprint has been added yet.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac has no Touch ID, or no fingerprint has been added yet."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом Mac нет Touch ID или не добавлен ни один отпечаток."
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Macda Touch ID yoʻq yoki hech qanday barmoq izi qoʻshilmagan."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

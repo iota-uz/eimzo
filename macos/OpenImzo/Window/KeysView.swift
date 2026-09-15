@@ -307,6 +307,7 @@ struct KeyDetailPanel: View {
 
     var body: some View {
         let shown = KeyPresentation(key, unlocked: coreEngine.unlockedSummary(for: key))
+        let hasSavedPassword = SavedPasswordStore.hasSavedPassword(path: key.fullPath, alias: key.alias)
         Form {
             if maskingEnabled {
                 Section {
@@ -381,6 +382,18 @@ struct KeyDetailPanel: View {
                 DetailRow(label: "File name", value: key.name, sensitive: true, isHidden: isHidden)
                 DetailRow(label: "Disk", value: key.disk)
                 DetailRow(label: "Full path", value: key.fullPath, sensitive: true, isHidden: isHidden)
+            }
+
+            if hasSavedPassword {
+                Section {
+                    LabeledContent("Saved password") {
+                        Text("Kept behind Touch ID")
+                            .foregroundStyle(.secondary)
+                    }
+                    Button("Forget Saved Password") {
+                        SavedPasswordStore.forget(path: key.fullPath, alias: key.alias)
+                    }
+                }
             }
 
             if shown.isLocked {

@@ -79,6 +79,7 @@ struct SettingsView: View {
 
     @Environment(\.locale) private var locale
     @AppStorage(UserSettings.maskSensitiveDataKey) private var maskSensitiveData = false
+    @AppStorage(UserSettings.touchIDUnlockKey) private var touchIDUnlock = false
     @State private var isInstallingTrust = false
 
     var body: some View {
@@ -158,6 +159,19 @@ struct SettingsView: View {
                     Toggle("Remember Passwords for 6 Hours", isOn: toggleBinding(settings, \.rememberPasswords))
                     Button("Clear Cached Passwords Now") {
                         Task { await coreEngine.clearPasswordCache() }
+                    }
+                    Toggle("Unlock With Touch ID", isOn: $touchIDUnlock)
+                        .disabled(!SavedPasswordStore.isBiometryAvailable())
+                    Text("A password you choose to save is kept in this Mac's login keychain, protected by Touch ID. It never syncs to iCloud and never leaves this Mac. The website still has to ask, and you still have to approve each request.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if !SavedPasswordStore.isBiometryAvailable() {
+                        Text("This Mac has no Touch ID, or no fingerprint has been added yet.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Button("Forget All Saved Passwords") {
+                        SavedPasswordStore.forgetAll()
                     }
                 }
 
