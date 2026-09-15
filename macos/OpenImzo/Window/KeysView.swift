@@ -304,6 +304,10 @@ struct KeyDetailPanel: View {
     let isHidden: Bool
     let onToggleReveal: () -> Void
     let maskingEnabled: Bool
+    /// Set by `KeysView` after a successful password change, which deletes the saved password
+    /// without altering `key`'s path or alias below — the value itself is unused here beyond
+    /// forcing the `.task(id:)` it is folded into to re-run.
+    let savedPasswordRefresh: Int
 
     @State private var hasSavedPassword = false
 
@@ -410,10 +414,12 @@ struct KeyDetailPanel: View {
             }
         }
         .formStyle(.grouped)
-        .task(id: key.fullPath + "\u{0}" + key.alias) {
+        .task(id: "\(key.fullPath)\u{0}\(key.alias)\u{0}\(savedPasswordRefresh)") {
             // Re-read whenever the selected key changes, not just on first appearance: the panel
             // is reused across selections, so a stale value from the previously selected key
-            // would otherwise decide whether this one shows a saved-password row.
+            // would otherwise decide whether this one shows a saved-password row. Also re-read
+            // when `savedPasswordRefresh` is bumped, since a password change forgets the saved
+            // password without changing the path or alias this id is otherwise keyed on.
             hasSavedPassword = SavedPasswordStore.hasSavedPassword(path: key.fullPath, alias: key.alias)
         }
     }
@@ -495,6 +501,7 @@ private struct PasswordPromptSheet: View {
 private struct ChangePasswordSheet: View {
     let key: KeyEntry
     var coreEngine: CoreEngine
+    let onDone: () -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -564,6 +571,7 @@ private struct ChangePasswordSheet: View {
                 }
                 isWorking = false
                 dismiss()
+                onDone()
             } catch let error as EngineError {
                 isWorking = false
                 errorMessage = error.userMessage(locale: locale)
@@ -673,6 +681,11 @@ struct KeysView: View {
     /// setting for good.
     @State private var revealedKeys: Set<String> = []
     @State private var activeSheet: ActiveSheet?
+    /// Bumped after a successful password change, which deletes the saved password for every
+    /// alias of the file without altering the path or alias `KeyDetailPanel`'s `.task(id:)` keys
+    /// on. Passed down so that task re-runs: without it, the inspector would keep claiming a
+    /// password is saved after the app itself has just forgotten it.
+    @State private var savedPasswordRefresh = 0
     @State private var extraFolders = UserSettings.extraKeyFolders
     @State private var showingFolders = false
     @State private var selectedKeyPath: String?
@@ -719,7 +732,8 @@ struct KeysView: View {
                     activeSheet: $activeSheet,
                     isHidden: isHidden(selectedKey),
                     onToggleReveal: { toggleReveal(selectedKey) },
-                    maskingEnabled: maskSensitiveData
+                    maskingEnabled: maskSensitiveData,
+                    savedPasswordRefresh: savedPasswordRefresh
                 )
                 .inspectorColumnWidth(min: 260, ideal: 320, max: 420)
             } else {
@@ -773,7 +787,11 @@ struct KeysView: View {
             Group {
                 switch sheet {
                 case let .changePassword(key):
-                    ChangePasswordSheet(key: key, coreEngine: coreEngine)
+                    ChangePasswordSheet(
+                        key: key,
+                        coreEngine: coreEngine,
+                        onDone: { savedPasswordRefresh += 1 }
+                    )
                 case let .convert(key):
                     PasswordPromptSheet(
                         title: isPfx(key) ? "Convert to YKS" : "Convert to PFX",

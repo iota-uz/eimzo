@@ -13,9 +13,10 @@ import os
 ///
 /// Three deliberate choices, each of which would be a security regression if changed:
 ///
-/// * `.biometryCurrentSet`, not `.biometryAny`: adding a fingerprint to the Mac invalidates every
-///   item stored here, which is the point — someone who can enrol a finger could otherwise grant
-///   themselves every saved signing password.
+/// * `.biometryCurrentSet`, not `.biometryAny`: the intent is that adding a fingerprint to the
+///   Mac invalidates every item stored here, since someone who can enrol a finger could
+///   otherwise grant themselves every saved signing password. Whether this storage domain
+///   actually honours it is unverified — see the note on `service` below.
 /// * `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` states the intent that this secret is
 ///   device-bound. Be precise about what actually delivers it today: this app does not pass
 ///   `kSecUseDataProtectionKeychain`, so items live in the file-based login keychain, where
