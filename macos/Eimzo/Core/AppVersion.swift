@@ -49,10 +49,8 @@ struct AppVersion: Comparable, CustomStringConvertible {
         !(lhs < rhs) && !(rhs < lhs)
     }
 
-    /// What this build reports. `nil` only if `CFBundleShortVersionString` is missing or is not a
-    /// dotted-integer version, in which case there is nothing to compare a release against and
-    /// `UpdateChecker` says so rather than picking a side.
+    /// The build number, not the version people see: a second release on one day differs only here.
     static var current: AppVersion? {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).flatMap(AppVersion.init)
+        (Bundle.main.infoDictionary?["CFBundleVersion"] as? String).flatMap(AppVersion.init)
     }
 }

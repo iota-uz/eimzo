@@ -152,6 +152,30 @@ pub async fn overwrite_key_file(path: &Path, bytes: &[u8]) -> Result<()> {
     .await
 }
 
+/// Copies whatever key is at `path` to the first free `name-2.pfx`, `name-3.pfx`, … beside it,
+/// so that `overwrite_key_file` can then take the name without costing anyone a key. Does nothing
+/// if `path` is free. An error means the old key is not safe elsewhere, so the caller must not
+/// go on to replace it.
+pub async fn keep_existing_key_file(path: &Path) -> Result<()> {
+    let source = path.to_path_buf();
+    let existing = blocking(move || match std::fs::read(&source) {
+        Ok(bytes) => Ok(Some(Zeroizing::new(bytes))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(RpcError::Runtime("failed to read the existing key file".into())),
+    })
+    .await?;
+    let Some(existing) = existing else { return Ok(()) };
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let extension = path.extension().unwrap_or_default().to_string_lossy().into_owned();
+    for n in 2..1000 {
+        match create_key_file_exclusive(&path.with_file_name(format!("{stem}-{n}.{extension}")), &existing).await {
+            Err(RpcError::KeyFileAlreadyExists(_)) => continue,
+            result => return result,
+        }
+    }
+    Err(RpcError::KeyFileAlreadyExists(path.display().to_string()))
+}
+
 /// Writes `bytes` to `path`, but — unlike `overwrite_key_file` above, which
 /// replaces whatever it finds — refuses outright if anything is already
 /// there. Use this, not `overwrite_key_file`, whenever the destination must
@@ -629,4 +653,24 @@ fn read_for_missing_key_file(path: &Path) -> std::result::Result<Vec<u8>, OpenEr
         tracing::debug!(error = %e, "key file could not be read");
         OpenError::Other(RpcError::Runtime("key file could not be read".into()))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_new_key_never_costs_the_one_that_had_its_name() {
+        let dir = std::env::temp_dir().join(format!("eimzo-keep-{}", rand::random::<u64>()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("DS1.pfx");
+        for key in [b"first", b"secnd", b"third"] {
+            keep_existing_key_file(&path).await.unwrap();
+            overwrite_key_file(&path, key).await.unwrap();
+        }
+        let read = |name: &str| std::fs::read(dir.join(name)).unwrap();
+        assert_eq!((read("DS1.pfx"), read("DS1-2.pfx"), read("DS1-3.pfx")), (b"third".to_vec(), b"first".to_vec(), b"secnd".to_vec()));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

@@ -15,7 +15,7 @@ signs with the same `.pfx` keys. No Java required.
 
 ## Install
 
-1. Open **`IOTA-E-IMZO.dmg`** and drag the app onto Applications.
+1. Download [**iota.uz/eimzo**](https://iota.uz/eimzo) and drag the app onto Applications.
 2. Launch it and press the setup button. It adds the app's local certificate to your login
    keychain, so that websites can reach it over `wss://127.0.0.1:64443`.
 3. Drop your `.pfx` key onto the window.
@@ -31,6 +31,8 @@ Requires macOS 14 or later, Apple Silicon or Intel.
 - **Sites**: every website allowed to ask for signatures, and a button to take that back.
 - **History**: what was signed, when, and for which site.
 - **Privacy**: names and identifiers can be hidden while you share your screen.
+- **Updates**: a new version is downloaded in the background, checked against our signature and
+  installed with one click.
 - Russian, Uzbek and English.
 
 ## For site developers: nothing changes
@@ -100,6 +102,16 @@ SIGN_IDENTITY="Developer ID Application: … (TEAMID)" NOTARY_PROFILE=eimzo scri
 This runs the tests, builds for both architectures, signs, has Apple notarize the image, and leaves
 it in `dist/IOTA-E-IMZO.dmg`. `NOTARY_PROFILE` is saved once with
 `xcrun notarytool store-credentials`. Without the two variables the image is for this Mac only.
+
+Before that, raise `CFBundleVersion` in `macos/Eimzo/Info.plist`, describe the version in
+`CHANGELOG.md`, commit and push. Then
+
+```sh
+scripts/publish-release.sh
+```
+
+makes it the newest GitHub release. `iota.uz/eimzo` redirects there, so installed copies offer the
+update within a day.
 
 `scripts/make-brand.sh` redraws the icon, the logo and the installer background.
 

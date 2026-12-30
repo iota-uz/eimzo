@@ -1,38 +1,40 @@
 import SwiftUI
 
-/// The strip across the top of the main window when a newer release exists.
-///
-/// A banner rather than an alert: an alert interrupts whatever a person opened the window to do,
-/// and an update is not urgent enough to earn that. This waits where it will be read, and both
-/// ways out of it — download, or skip this version — are one click, so it never becomes something
-/// people learn to dismiss without reading.
+/// The strip across the top of the main window once a newer version is ready.
 struct UpdateBanner: View {
     let version: String
-    let page: URL
-    let onSkip: () -> Void
+    let updateChecker: UpdateChecker
+    let coreEngine: CoreEngine
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
-                    // `String(version)`: interpolation needs a `String` argument to reliably
-                    // produce a `%@` catalogue placeholder.
-                    Text("Version \(String(version)) is available")
-                        .font(.system(size: 13, weight: .medium))
-                    Text("Opens the release page in your browser. Nothing is installed automatically.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                }
+                Text("Version \(String(version)) is available")
+                    .font(.system(size: 13, weight: .medium))
                 Spacer(minLength: 8)
-                Button("Skip This Version", action: onSkip)
-                Link("Download", destination: page)
+                UpdateButton(updateChecker: updateChecker, coreEngine: coreEngine)
                     .buttonStyle(.primaryPlate)
             }
-            .buttonStyle(.plate)
             .padding(.horizontal, 20)
             .padding(.vertical, 11)
             Hairline()
         }
         .background(Theme.sunken)
+    }
+}
+
+/// Restarts into the new version, or opens the download where the app cannot replace itself.
+struct UpdateButton: View {
+    let updateChecker: UpdateChecker
+    let coreEngine: CoreEngine
+
+    var body: some View {
+        Button(isManual ? "Download" : "Update and Restart") { updateChecker.install() }
+            // A website waiting for a signature would lose its answer.
+            .disabled(coreEngine.isRequestInFlight)
+    }
+
+    private var isManual: Bool {
+        if case .manual = updateChecker.state { true } else { false }
     }
 }

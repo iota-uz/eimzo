@@ -5,30 +5,24 @@ import Foundation
 enum AppIdentity {
     static let productName = "IOTA E-IMZO"
 
-    /// Where this app is published. Two literals rather than one address,
-    /// because two different addresses are built from them — the page a person
-    /// visits and the API `UpdateChecker` asks — and a project that moved with
-    /// only one of them updated would either link nowhere or check the wrong
-    /// repository for updates, silently.
-    static let repositoryOwner = "iota-uz"
-    static let repositoryName = "eimzo"
+    static let repositoryLabel = "github.com/iota-uz/eimzo"
+    static let repositoryURL = URL(string: "https://\(repositoryLabel)")
 
-    /// `Optional` rather than force-unwrapped, and constructed from fixed
-    /// literals this file owns rather than anything a person types or a server
-    /// sends: `nil` could only ever mean this file itself was edited into an
-    /// invalid address, which is a mistake to notice while editing, not a
-    /// reason to crash a shipped app. Callers leave the row or the check out.
-    static let repositoryURL = URL(string: "https://github.com/\(repositoryOwner)/\(repositoryName)")
+    /// Where people download the app and where it looks for updates. iota.uz passes both on to the
+    /// newest GitHub release, so publishing one is all it takes (`scripts/publish-release.sh`).
+    static let updateManifestURL = updateSource.appendingPathComponent("latest.json")
+    static let downloadURL = updateSource.appendingPathComponent("IOTA-E-IMZO.dmg")
 
-    /// The newest published, non-draft, non-prerelease release. GitHub's own
-    /// `/releases/latest` already excludes the other two, so nothing here has
-    /// to filter them out and get that filter wrong.
-    ///
-    /// `nil`: the repository is private, so there is nothing an app without credentials could ask.
-    /// Point it at a public address once releases have one; the checks and their section in
-    /// Settings come back with it.
-    static let latestReleaseEndpoint: URL? = nil
+    private static let updateSource: URL = {
+        #if DEBUG
+            if let override = updateSourceOverride { return override }
+        #endif
+        return URL(string: "https://iota.uz/eimzo")!
+    }()
 
-    /// What the repository looks like written down, for a link's own text.
-    static let repositoryLabel = "github.com/\(repositoryOwner)/\(repositoryName)"
+    #if DEBUG
+        private static let updateSourceOverride =
+            ProcessInfo.processInfo.environment["EIMZO_UPDATES"].flatMap(URL.init(string:))
+        static let isUpdateSourceOverridden = updateSourceOverride != nil
+    #endif
 }

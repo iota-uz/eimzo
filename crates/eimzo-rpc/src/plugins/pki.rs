@@ -270,13 +270,11 @@ async fn enroll_pfx_step2(ctx: &Ctx, origin: &Origin, request: &Request) -> Resu
     // temp-then-rename helper `pfx`/`ytks`'s own handlers already use —
     // rather than a plain, non-atomic `std::fs::write`, so this brand-new
     // key file lands owner-only from the moment it exists, matching every
-    // other private key this workspace writes. `overwrite_key_file`
-    // replaces whatever it finds rather than refusing, matching this call
-    // site's own prior behaviour of silently overwriting a same-named
-    // file; `create_key_file_exclusive` would instead turn that case into
-    // a new `KeyFileAlreadyExists` error this caller has never seen from
-    // here. `overwrite_key_file` is async, so it is awaited on its own,
-    // outside either blocking hop.
+    // other private key this workspace writes. By now the certificate has been
+    // issued, so refusing a name that is taken would cost the person the new
+    // key; replacing the file would cost them the old one. The old one is
+    // copied to a free name first. Both writes are async, so they are awaited
+    // on their own, outside either blocking hop.
     let dir_target = target.clone();
     let bytes = keystore::blocking(move || -> Result<Vec<u8>> {
         if let Some(parent) = dir_target.parent() {
@@ -285,6 +283,7 @@ async fn enroll_pfx_step2(ctx: &Ctx, origin: &Origin, request: &Request) -> Resu
         Ok(pkcs12::write(&store, &password, &mut OsRng)?)
     })
     .await?;
+    keystore::keep_existing_key_file(&target).await?;
     keystore::overwrite_key_file(&target, &bytes).await?;
     // The final signature has nothing to do with the write above — it only
     // needs `data`, `private_key` and `chain`, all already in hand — so it

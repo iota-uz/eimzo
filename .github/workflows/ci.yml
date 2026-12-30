@@ -1,4 +1,4 @@
-# Builds and checks every pull request, or whatever it is started on by hand.
+# Builds and checks main and every pull request, or whatever it is started on by hand.
 #
 # Deliberately NOT the same thing as release.yml. That workflow produces the
 # reproducible artifact and therefore enforces .xcode-version exactly, because a
@@ -16,8 +16,9 @@
 # a slower job is a cheap price for one less thing in the supply chain.
 name: CI
 
-# Not on every push: macOS minutes in a private repository are billed at ten times the Linux rate.
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 

@@ -59,7 +59,7 @@
 //!
 //! What cannot be reached, and so is not claimed:
 //!
-//! - **Copies the compiler made.** `DynResidue` is `Copy`; each of the 512
+//! - **Copies the compiler made.** `FixedMontyForm` is `Copy`; each of the 512
 //!   complete additions per scalar multiplication takes its operands by value,
 //!   returns by value and names ten temporaries internally. Those are unnamed
 //!   at this level, and LLVM may additionally keep them in registers or spill
@@ -70,14 +70,14 @@
 //!   scrubbing; num-bigint 0.4 has no `zeroize` feature. `keys.rs` already
 //!   documents the same gap for `PrivateKey::d`. Closing it means changing the
 //!   type the public API carries.
-//! - **`crypto-bigint`'s own internals.** `DynResidue::pow`, which `invert`
+//! - **`crypto-bigint`'s own internals.** `FixedMontyForm::pow`, which `invert`
 //!   uses on the nonce-derived Z, builds a sixteen-entry table of powers on its
 //!   own stack.
 
-use crypto_bigint::modular::runtime_mod::{DynResidue, DynResidueParams};
-use crypto_bigint::subtle::{Choice, ConditionallySelectable, ConstantTimeEq};
-use crypto_bigint::{Encoding, Integer, U256};
+use crypto_bigint::modular::{FixedMontyForm, FixedMontyParams};
+use crypto_bigint::{Odd, U256};
 use num_bigint::BigUint;
+use subtle::{Choice, ConditionallySelectable, ConstantTimeEq};
 use zeroize::Zeroize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -159,10 +159,10 @@ impl CurveId {
 /// Every curve in this module is 256-bit, so the fixed width below has no
 /// special cases and the scalar loop has one shape.
 const LIMBS: usize = U256::LIMBS;
-const SCALAR_BITS: usize = U256::BITS;
+const SCALAR_BITS: u32 = U256::BITS;
 
 /// An element of GF(p) in Montgomery form.
-type Fp = DynResidue<LIMBS>;
+type Fp = FixedMontyForm<LIMBS>;
 
 /// A point in projective coordinates (X : Y : Z), the form the complete
 /// addition formula works in. Z == 0 is the point at infinity, so infinity is
@@ -188,7 +188,7 @@ impl Zeroize for Proj {
     /// Every intermediate `Proj` in the ladder is m·P for a *prefix* of the
     /// scalar, so the sequence of them is a bit-by-bit encoding of the scalar
     /// itself — strictly worse to leave lying around than the scalar would be.
-    /// `DynResidue::zeroize` scrubs the Montgomery value and deliberately leaves
+    /// `FixedMontyForm::zeroize` scrubs the Montgomery value and deliberately leaves
     /// the modulus parameters alone, which is what we want: those are the curve's
     /// public constants.
     fn zeroize(&mut self) {
@@ -202,7 +202,7 @@ impl Zeroize for Proj {
 /// the curve constants the formulas need, derived once from the `BigUint`
 /// parameters the public API carries.
 struct Field {
-    m: DynResidueParams<LIMBS>,
+    m: FixedMontyParams<LIMBS>,
     a: Fp,
     b: Fp,
     b3: Fp,
@@ -213,32 +213,27 @@ struct Field {
 impl Field {
     fn new(c: &CurveParams) -> Option<Field> {
         let p = to_u256(&c.p)?;
-        // `DynResidueParams::new` panics on an even modulus. Every p reaching it
-        // is a prime constant of this module, but check rather than rely on it.
-        if !bool::from(p.is_odd()) {
-            return None;
-        }
-        let m = DynResidueParams::new(&p);
-        let a = Fp::new(&to_u256(&c.a)?, m);
-        let b = Fp::new(&to_u256(&c.b)?, m);
+        let m = monty_params(p)?;
+        let a = Fp::new(&to_u256(&c.a)?, &m);
+        let b = Fp::new(&to_u256(&c.b)?, &m);
         let b3 = b.add(&b).add(&b);
         Some(Field { m, a, b, b3, p_minus_2: p.wrapping_sub(&U256::from_u8(2)) })
     }
 
     fn identity(&self) -> Proj {
-        Proj { x: Fp::zero(self.m), y: Fp::one(self.m), z: Fp::zero(self.m) }
+        Proj { x: Fp::zero(&self.m), y: Fp::one(&self.m), z: Fp::zero(&self.m) }
     }
 
     fn project(&self, pt: &Point) -> Option<Proj> {
         Some(Proj {
-            x: Fp::new(&to_u256(&pt.x)?, self.m),
-            y: Fp::new(&to_u256(&pt.y)?, self.m),
-            z: Fp::one(self.m),
+            x: Fp::new(&to_u256(&pt.x)?, &self.m),
+            y: Fp::new(&to_u256(&pt.y)?, &self.m),
+            z: Fp::one(&self.m),
         })
     }
 
     /// x^(p−2) mod p — the inverse of a non-zero x, by Fermat's little theorem.
-    /// `DynResidue::pow` walks a fixed 256 exponent bits and reads its window
+    /// `FixedMontyForm::pow` walks a fixed 256 exponent bits and reads its window
     /// from a table by constant-time selection, so the time it takes does not
     /// depend on the element being inverted.
     fn invert(&self, x: &Fp) -> Fp {
@@ -328,7 +323,7 @@ fn to_u256(v: &BigUint) -> Option<U256> {
         chunk.copy_from_slice(&digits.next().unwrap_or(0).to_be_bytes());
     }
     let too_wide = digits.next().is_some();
-    let out = U256::from_be_bytes(be);
+    let out = U256::from_be_slice(&be);
     // `be` held the scalar in the clear on every secret-path call.
     be.zeroize();
     if too_wide {
@@ -337,8 +332,14 @@ fn to_u256(v: &BigUint) -> Option<U256> {
     Some(out)
 }
 
+/// None for an even modulus, which Montgomery form cannot represent. Every one reaching this is a
+/// prime constant of this module, but it is checked rather than relied on.
+fn monty_params(modulus: U256) -> Option<FixedMontyParams<LIMBS>> {
+    Some(FixedMontyParams::new(Option::<Odd<U256>>::from(Odd::new(modulus))?))
+}
+
 /// `v` as a residue mod `m`, with the fixed-width copy made on the way scrubbed.
-fn residue(v: &BigUint, m: DynResidueParams<LIMBS>) -> Option<Fp> {
+fn residue(v: &BigUint, m: &FixedMontyParams<LIMBS>) -> Option<Fp> {
     let mut u = to_u256(v)?;
     let r = Fp::new(&u, m);
     u.zeroize();
@@ -346,7 +347,7 @@ fn residue(v: &BigUint, m: DynResidueParams<LIMBS>) -> Option<Fp> {
 }
 
 fn from_u256(v: &U256) -> BigUint {
-    BigUint::from_bytes_be(&v.to_be_bytes())
+    BigUint::from_bytes_be(v.to_be_bytes().as_ref())
 }
 
 impl CurveParams {
@@ -357,8 +358,8 @@ impl CurveParams {
         let (Some(f), Some(x), Some(y)) = (Field::new(self), to_u256(&pt.x), to_u256(&pt.y)) else {
             return false;
         };
-        let x = Fp::new(&x, f.m);
-        let y = Fp::new(&y, f.m);
+        let x = Fp::new(&x, &f.m);
+        let y = Fp::new(&y, &f.m);
         let lhs = y.mul(&y);
         let rhs = x.mul(&x).mul(&x).add(&f.a.mul(&x)).add(&f.b);
         bool::from(lhs.ct_eq(&rhs))
@@ -449,13 +450,9 @@ impl CurveParams {
 
     fn mul_add_mod_n_ct(&self, a: &BigUint, b: &BigUint, c: &BigUint, d: &BigUint) -> Option<BigUint> {
         let n = to_u256(&self.n)?;
-        // `DynResidueParams::new` panics on an even modulus.
-        if !bool::from(n.is_odd()) {
-            return None;
-        }
-        let m = DynResidueParams::new(&n);
-        let (mut ra, mut rb) = (residue(a, m)?, residue(b, m)?);
-        let (mut rc, mut rd) = (residue(c, m)?, residue(d, m)?);
+        let m = monty_params(n)?;
+        let (mut ra, mut rb) = (residue(a, &m)?, residue(b, &m)?);
+        let (mut rc, mut rd) = (residue(c, &m)?, residue(d, &m)?);
         let s = from_u256(&ra.mul(&rb).add(&rc.mul(&rd)).retrieve());
         // `s` is public — it is half the signature. Two of its operands are the
         // private key and the nonce.

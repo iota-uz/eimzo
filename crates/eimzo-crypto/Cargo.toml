@@ -12,6 +12,7 @@ pkcs8.workspace = true
 const-oid.workspace = true
 num-bigint.workspace = true
 crypto-bigint.workspace = true
+subtle.workspace = true
 num-traits.workspace = true
 num-integer.workspace = true
 rand_core.workspace = true

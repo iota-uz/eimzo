@@ -49,12 +49,8 @@ struct MainWindow: View {
                 Hairline()
             }
             .zIndex(1)
-            if let update = updateChecker.pendingUpdate {
-                UpdateBanner(
-                    version: update.version,
-                    page: update.page,
-                    onSkip: { updateChecker.skipPendingVersion() }
-                )
+            if let version = updateChecker.offeredVersion {
+                UpdateBanner(version: version, updateChecker: updateChecker, coreEngine: coreEngine)
             }
             Group {
                 switch selection {
@@ -77,11 +73,6 @@ struct MainWindow: View {
         }
         .onAppear(perform: adoptPendingSection)
         .onChange(of: coreEngine.pendingSection) { _, _ in adoptPendingSection() }
-        // Where the automatic check actually happens. This is a menu-bar app that spends most of
-        // its life with no window open, so the moment a window opens is both the first moment a
-        // banner could be seen and a moment a person is already waiting on the app — see
-        // `UpdateChecker.checkAutomaticallyIfDue()` for why there is no timer.
-        .task { await updateChecker.checkAutomaticallyIfDue() }
         // The last status may predate the listeners coming up.
         .task { _ = await coreEngine.waitForListeners() }
         .onChange(of: coreEngine.pendingKeySelection) { _, newValue in

@@ -18,9 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard !AppRelocator.offerMoveIfNeeded(locale: coreEngine.appLanguage.locale) else { return }
         FirstRunFlow.presentIfNeeded(coreEngine: coreEngine)
-        // Detached from launch rather than awaited: a slow or unreachable GitHub must not hold
-        // up the app starting, and nothing on screen is waiting for the answer.
-        Task { await updateChecker.checkAutomaticallyIfDue() }
+        Task { await updateChecker.runAutomaticChecks() }
     }
 
     /// A key file opened from the Finder: double-clicked, "Open With", or dropped on the app's icon.
@@ -69,7 +67,7 @@ struct EimzoApp: App {
         let locale = appDelegate.coreEngine.appLanguage.locale
 
         MenuBarExtra {
-            MenuBarContent(coreEngine: appDelegate.coreEngine)
+            MenuBarContent(coreEngine: appDelegate.coreEngine, updateChecker: appDelegate.updateChecker)
                 .environment(\.locale, locale)
         } label: {
             MenuBarIcon(coreEngine: appDelegate.coreEngine)

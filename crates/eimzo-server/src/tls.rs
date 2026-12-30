@@ -274,6 +274,9 @@ pub fn server_config(material: &TlsMaterial) -> Result<std::sync::Arc<rustls::Se
     let key = rustls_pemfile::private_key(&mut material.key_pem.as_bytes())
         .map_err(|_| TlsError::Invalid)?
         .ok_or(TlsError::Invalid)?;
+    // Deprecated for having no post-quantum key exchange, which protects recorded traffic. This
+    // listener only ever talks to a browser on the same machine.
+    #[allow(deprecated)]
     let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
     let config = rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()

@@ -34,7 +34,7 @@ enum AppRelocator {
     }
 
     /// A mounted image, or the read-only path macOS runs a freshly downloaded app from.
-    static func isTemporaryLocation(_ path: String) -> Bool {
+    nonisolated static func isTemporaryLocation(_ path: String) -> Bool {
         path.hasPrefix("/Volumes/") || path.contains("/AppTranslocation/")
     }
 
@@ -87,7 +87,7 @@ enum AppRelocator {
     }
 
     /// Starts the new copy only once this process is gone, because both would want the same ports.
-    private static func relaunch(_ app: URL) {
+    static func relaunch(_ app: URL) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = [

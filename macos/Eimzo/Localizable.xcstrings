@@ -2003,28 +2003,6 @@
         }
       }
     },
-    "Check for Updates…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check for Updates…"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Проверить обновления…"
-          }
-        },
-        "uz": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Yangilanishlarni tekshirish…"
-          }
-        }
-      }
-    },
     "Quit %@": {
       "localizations": {
         "en": {
@@ -3037,50 +3015,6 @@
         }
       }
     },
-    "Check for Updates Automatically": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check for Updates Automatically"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Проверять обновления автоматически"
-          }
-        },
-        "uz": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Yangilanishlarni avtomatik tekshirish"
-          }
-        }
-      }
-    },
-    "Asks GitHub once a day whether a newer release exists. It sends nothing about you or your keys — but, like opening any web page, it does tell GitHub this computer's address.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Asks GitHub once a day whether a newer release exists. It sends nothing about you or your keys — but, like opening any web page, it does tell GitHub this computer's address."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Раз в день спрашивает у GitHub, вышла ли более новая версия. Ничего о вас и ваших ключах не отправляется — но, как и при открытии любой веб-страницы, GitHub узнаёт адрес этого компьютера."
-          }
-        },
-        "uz": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kuniga bir marta GitHubʼdan yangiroq versiya chiqqan-chiqmaganini soʻraydi. Siz haqingizda yoki kalitlaringiz haqida hech narsa yubormaydi — lekin, xuddi istalgan veb-sahifani ochgandek, GitHub bu kompyuterning manzilini biladi."
-          }
-        }
-      }
-    },
     "Check Now": {
       "localizations": {
         "en": {
@@ -3191,28 +3125,6 @@
         }
       }
     },
-    "Version %@ is available.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Version %@ is available."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Доступна версия %@."
-          }
-        },
-        "uz": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ versiyasi mavjud."
-          }
-        }
-      }
-    },
     "Version %@ is available": {
       "localizations": {
         "en": {
@@ -3235,72 +3147,6 @@
         }
       }
     },
-    "Open Release Page": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open Release Page"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Открыть страницу релиза"
-          }
-        },
-        "uz": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reliz sahifasini ochish"
-          }
-        }
-      }
-    },
-    "Opens the release page in your browser. Nothing is installed automatically.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opens the release page in your browser. Nothing is installed automatically."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Откроет страницу релиза в браузере. Ничего не устанавливается автоматически."
-          }
-        },
-        "uz": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reliz sahifasini brauzerda ochadi. Hech narsa avtomatik oʻrnatilmaydi."
-          }
-        }
-      }
-    },
-    "Skip This Version": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Skip This Version"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Пропустить эту версию"
-          }
-        },
-        "uz": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bu versiyani oʻtkazib yuborish"
-          }
-        }
-      }
-    },
     "Download": {
       "localizations": {
         "en": {
@@ -3319,160 +3165,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yuklab olish"
-          }
-        }
-      }
-    },
-    "There is no published release to compare against yet.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "There is no published release to compare against yet."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Опубликованных релизов для сравнения пока нет."
-          }
-        },
-        "uz": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solishtirish uchun eʼlon qilingan reliz hali yoʻq."
-          }
-        }
-      }
-    },
-    "GitHub is rate-limiting update checks right now. Try again later.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "GitHub is rate-limiting update checks right now. Try again later."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "GitHub сейчас ограничивает частоту проверок. Попробуйте позже."
-          }
-        },
-        "uz": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "GitHub hozir tekshiruvlar sonini cheklamoqda. Keyinroq urinib koʻring."
-          }
-        }
-      }
-    },
-    "GitHub answered %@.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "GitHub answered %@."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "GitHub ответил %@."
-          }
-        },
-        "uz": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "GitHub %@ deb javob berdi."
-          }
-        }
-      }
-    },
-    "GitHub gave an answer this app could not read.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "GitHub gave an answer this app could not read."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "GitHub вернул ответ, который приложение не смогло прочитать."
-          }
-        },
-        "uz": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "GitHub ilova oʻqiy olmagan javob qaytardi."
-          }
-        }
-      }
-    },
-    "The newest release is tagged %@, which this app cannot compare to its own version.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The newest release is tagged %@, which this app cannot compare to its own version."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Новейший релиз помечен как %@ — приложение не может сравнить это со своей версией."
-          }
-        },
-        "uz": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eng yangi reliz %@ deb belgilangan — ilova buni oʻz versiyasi bilan solishtira olmaydi."
-          }
-        }
-      }
-    },
-    "Update checking is not configured in this build.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Update checking is not configured in this build."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "В этой сборке проверка обновлений не настроена."
-          }
-        },
-        "uz": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bu yigʻmada yangilanishlarni tekshirish sozlanmagan."
-          }
-        }
-      }
-    },
-    "This build does not report a version to compare against.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This build does not report a version to compare against."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Эта сборка не сообщает версию, с которой можно сравнить."
-          }
-        },
-        "uz": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bu yigʻma solishtirish uchun versiya bildirmaydi."
           }
         }
       }
@@ -6311,6 +6003,138 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jakhongir Ganievning ochiq kodli OpenImzo loyihasi asosida yaratilgan, IOTA tomonidan takomillashtirilgan."
+          }
+        }
+      }
+    },
+    "Update Automatically": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update Automatically"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновлять автоматически"
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avtomatik yangilash"
+          }
+        }
+      }
+    },
+    "Update and Restart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить"
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yangilash"
+          }
+        }
+      }
+    },
+    "Checks iota.uz once a day and downloads a new version in the background. Only a version signed by IOTA is installed. Nothing about you or your keys is sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checks iota.uz once a day and downloads a new version in the background. Only a version signed by IOTA is installed. Nothing about you or your keys is sent."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Раз в день проверяет iota.uz и скачивает новую версию в фоне. Ставится только версия, подписанная IOTA. О вас и ваших ключах ничего не отправляется."
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kuniga bir marta iota.uz saytini tekshiradi va yangi versiyani fonda yuklab oladi. Faqat IOTA imzolagan versiya oʻrnatiladi. Siz va kalitlaringiz haqida hech narsa yuborilmaydi."
+          }
+        }
+      }
+    },
+    "Downloading version %@…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading version %@…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачивается версия %@…"
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ versiyasi yuklab olinmoqda…"
+          }
+        }
+      }
+    },
+    "The downloaded update is not signed by IOTA, so it was not installed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The downloaded update is not signed by IOTA, so it was not installed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачанное обновление не подписано IOTA, поэтому не установлено."
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yuklab olingan yangilanish IOTA tomonidan imzolanmagan, shuning uchun oʻrnatilmadi."
+          }
+        }
+      }
+    },
+    "The update could not be read. Try again later.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The update could not be read. Try again later."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось прочитать обновление. Попробуйте позже."
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yangilanishni oʻqib boʻlmadi. Keyinroq urinib koʻring."
           }
         }
       }

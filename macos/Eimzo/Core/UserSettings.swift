@@ -19,7 +19,6 @@ enum UserSettings {
     private static let hasCompletedFirstRunKey = "hasCompletedFirstRun"
     private static let automaticUpdateChecksKey = "automaticUpdateChecks"
     private static let lastUpdateCheckKey = "lastUpdateCheck"
-    private static let skippedUpdateVersionKey = "skippedUpdateVersion"
 
     /// Whether names and identifiers are replaced with dots until revealed.
     ///
@@ -76,31 +75,16 @@ enum UserSettings {
         }
     }
 
-    /// Whether `UpdateChecker` may ask GitHub about new releases without being told to.
-    ///
-    /// Defaults to **on**, and `UserDefaults.bool(forKey:)` returns `false` for a key never
-    /// written — so this reads the object first and only falls back to the default when there is
-    /// genuinely nothing stored. Getting that wrong would silently switch update checking off for
-    /// everyone who has never opened Settings.
-    ///
-    /// On by default because this is a signing client: a copy that quietly goes a year out of
-    /// date is a security problem, not a preference. Off is one toggle away, and the Settings row
-    /// says exactly what a check sends and where, so the choice is an informed one.
+    /// Whether `UpdateChecker` may look for new versions on its own. On unless switched off: a
+    /// signing client that quietly goes a year out of date is a security problem.
     static var automaticUpdateChecks: Bool {
         get { UserDefaults.standard.object(forKey: automaticUpdateChecksKey) as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: automaticUpdateChecksKey) }
     }
 
-    /// When the last check ran, successful or not — it is what rate-limits the automatic ones.
+    /// When iota.uz last answered.
     static var lastUpdateCheck: Date? {
         get { UserDefaults.standard.object(forKey: lastUpdateCheckKey) as? Date }
         set { UserDefaults.standard.set(newValue, forKey: lastUpdateCheckKey) }
-    }
-
-    /// A release the person chose not to be reminded about. Stored as its version text rather
-    /// than a flag, so the next release after it is announced normally.
-    static var skippedUpdateVersion: String? {
-        get { UserDefaults.standard.string(forKey: skippedUpdateVersionKey) }
-        set { UserDefaults.standard.set(newValue, forKey: skippedUpdateVersionKey) }
     }
 }

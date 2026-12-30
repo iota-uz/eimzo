@@ -176,7 +176,7 @@ struct SettingsView: View {
                 }
 
                 privacySection
-                if AppIdentity.latestReleaseEndpoint != nil { updatesSection }
+                updatesSection
             } else {
                 HStack {
                     ProgressView().controlSize(.small)
@@ -211,50 +211,38 @@ struct SettingsView: View {
         }
     }
 
-    /// Update management: whether to check on its own, a button to check now, and what the last
-    /// check found.
-    ///
-    /// The line about what a check sends is not decoration. This app asks people to trust it with
-    /// their signing key; a feature that quietly makes a network request to a third party has to
-    /// say so where the switch for it is, not in a policy document nobody opens.
     @ViewBuilder private var updatesSection: some View {
         SettingsGroup("Updates") {
-            Toggle("Check for Updates Automatically", isOn: Binding(
+            Toggle("Update Automatically", isOn: Binding(
                 get: { updateChecker.automaticChecks },
                 set: { updateChecker.automaticChecks = $0 }
             ))
-            SettingNote("Asks GitHub once a day whether a newer release exists. It sends nothing about you or your keys — but, like opening any web page, it does tell GitHub this computer's address.")
+            SettingNote("Checks iota.uz once a day and downloads a new version in the background. Only a version signed by IOTA is installed. Nothing about you or your keys is sent.")
 
             HStack {
-                Text(lastCheckDescription)
+                updateStatus
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button(updateChecker.isChecking ? "Checking…" : "Check Now") {
-                    Task { await updateChecker.checkNow() }
+                if updateChecker.offeredVersion != nil {
+                    UpdateButton(updateChecker: updateChecker, coreEngine: coreEngine)
+                } else {
+                    Button("Check Now") { Task { await updateChecker.check() } }
+                        .disabled(updateChecker.isBusy)
                 }
-                .disabled(updateChecker.isChecking)
             }
+        }
+    }
 
-            switch updateChecker.outcome {
-            case .notCheckedYet:
-                EmptyView()
-            case .upToDate:
-                Text("This is the newest release.")
-                    .foregroundStyle(Theme.good)
-            case let .updateAvailable(version, page):
-                HStack {
-                    Text("Version \(String(version)) is available.")
-                    Spacer()
-                    Link("Open Release Page", destination: page)
-                        .font(.caption)
-                }
-            case let .failed(reason):
-                // `Text(verbatim:)`: the reason is already a resolved sentence in the app's own
-                // language (or the system's, for a URLSession error), never a catalogue key.
-                Text(verbatim: reason)
-                    .foregroundStyle(.secondary)
-            }
+    private var updateStatus: Text {
+        switch updateChecker.state {
+        case .idle: Text(verbatim: lastCheckDescription)
+        case .checking: Text("Checking…")
+        case let .downloading(version): Text("Downloading version \(String(version))…")
+        case let .ready(version), let .manual(version): Text("Version \(String(version)) is available")
+        case .upToDate: Text("This is the newest release.")
+        // Already a resolved sentence, never a catalogue key.
+        case let .failed(reason): Text(verbatim: reason)
         }
     }
 

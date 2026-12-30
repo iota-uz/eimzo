@@ -28,7 +28,7 @@ num-bigint = "0.4"
 # Fixed-width, constant-time-oriented big integers. Only `eimzo-crypto`'s `ec`
 # module needs them, for the scalar arithmetic that carries the nonce and the
 # private key; `num-bigint` stays for everything else in the workspace.
-crypto-bigint = { version = "0.5", default-features = false, features = ["alloc", "zeroize"] }
+crypto-bigint = { version = "0.7", default-features = false, features = ["alloc", "subtle", "zeroize"] }
 # Already compiled into the graph transitively via crypto-bigint; declared directly
 # here so `eimzo-pki` can do constant-time equality on secret-derived MACs and digest
 # checks without a version its own resolution could ever disagree with.

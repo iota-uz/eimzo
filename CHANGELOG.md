@@ -12,16 +12,20 @@ zero-padded so a string sort matches a date sort.
 - The whole interface was redrawn: keys, history, sites, settings, menu bar and request windows.
 - **Touch ID works by default** on any Mac that has it. A password is typed once and opened with a
   fingerprint afterwards, from behind a Secure Enclave key instead of a keychain item.
-- Checking for updates is off until releases have a public address.
+- Rust dependencies updated: 17 of 18 known vulnerabilities are gone. The last one, in `rsa`, concerns
+  decryption, which this app does not do with it.
 
 ### Added
 
+- **Updates.** A new version is downloaded from iota.uz in the background, checked against our Apple
+  signature and installed with one click.
 - Adding keys by drag and drop, sorting, a history of signatures and expiry reminders.
 - A button that shows the password being typed.
 - `scripts/build-release.sh`, which signs and notarizes the disk image.
 
 ### Fixed
 
+- Issuing a new key no longer replaces a file with the same name: the old one is kept as `name-2.pfx`.
 - The local TLS certificate is one macOS accepts, and renews itself before it expires.
 
 ## 2026.09.15

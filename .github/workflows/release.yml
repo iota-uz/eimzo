@@ -5,15 +5,14 @@
 # that script on their own machine also does; the value of this workflow is being
 # boring and legible, not clever.
 #
-# Triggered by pushing a tag like v1.0.0. Also runnable by hand (workflow_dispatch) to
+# Run by hand (workflow_dispatch) to
 # check that a change to this file or to the build script still produces a clean build
 # without having to cut a release to find out.
 name: Release
 
 on:
-  push:
-    tags:
-      - "v*"
+  # By hand only: releases are published by scripts/publish-release.sh, from a build this workflow
+  # did not make. See the note at the top of docs/verifying-a-release.md.
   workflow_dispatch: {}
 
 # The narrowest set that actually does the job: reading the repo, publishing a signed
@@ -117,7 +116,7 @@ jobs:
       # write` while it does -- is the last place to run code from an author nobody
       # here has vetted.
       #
-      # The signed convenience build (IOTA E-IMZO-signed-macos.zip) is not produced here:
+      # The signed convenience build (IOTA-E-IMZO.dmg) is not produced here:
       # it needs the maintainer's actual Apple Developer ID and notarization
       # credentials, which this workflow deliberately never has access to. It is built
       # and attached to the same release by hand, from the exact unsigned .app this job
@@ -159,7 +158,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --clobber
 
           # Deleting a tag turns its release back into a draft, and a draft is invisible to
-          # the /releases/latest endpoint -- which is what the app's own update check asks.
+          # the /releases/latest endpoint -- which is what iota.uz/eimzo redirects to.
           # That happened twice while this repository was being set up, and each time the
           # in-app check silently went back to reporting no release at all. Stating both
           # flags on every run means a tag that has been moved comes back published rather

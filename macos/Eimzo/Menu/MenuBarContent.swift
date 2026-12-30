@@ -113,6 +113,7 @@ struct MenuBarContent: View {
     private static let signatureLimit = 3
 
     var coreEngine: CoreEngine
+    var updateChecker: UpdateChecker
 
     @Environment(\.openWindow) private var openWindow
     @Environment(\.locale) private var locale
@@ -133,6 +134,20 @@ struct MenuBarContent: View {
             .padding(.trailing, 10)
             .frame(height: 46)
             Hairline()
+            if let version = updateChecker.offeredVersion {
+                HStack(spacing: 8) {
+                    Text("Version \(String(version)) is available")
+                        .font(.system(size: 12))
+                    Spacer(minLength: 0)
+                    UpdateButton(updateChecker: updateChecker, coreEngine: coreEngine)
+                        .buttonStyle(.primaryPlate)
+                        .fixedSize()
+                }
+                .padding(.leading, 14)
+                .padding(.trailing, 10)
+                .padding(.vertical, 8)
+                Hairline()
+            }
             keys.padding(6)
             signatures
             Hairline()

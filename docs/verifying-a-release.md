@@ -1,5 +1,11 @@
 # Verifying a release
 
+> **Not in effect for current releases.** `IOTA-E-IMZO.dmg` is built and signed on our own Mac by
+> `scripts/build-release.sh`, not from the reproducible build described here, and no unsigned
+> artifact is published beside it. What can be checked today is the signature: Apple's notarization
+> and the team `NHKAT58H4S`. The rest of this page describes the process for when both files are
+> published together.
+
 This is for someone who does not want to take our word for it: you downloaded an
 IOTA E-IMZO build, and you want to know whether the bytes you got actually came from the
 source in this repository, rather than from something a compromised build machine, a
@@ -12,13 +18,13 @@ to not fool yourself about what a match or a mismatch means.
 
 ## What we publish, and why there are two of them
 
-Every release attaches two `.zip` files of the same app:
+Every release attaches two files with the same app:
 
 - **`IOTA-E-IMZO-unsigned-macos.zip`** — built by [`scripts/reproducible-build.sh`](../scripts/reproducible-build.sh)
   and nothing else. Not code-signed with any identity, not notarized. Anyone can produce
   a byte-for-byte identical copy of this one from source, and that's the whole point of
   it: it exists to be checked, not to be comfortable to run.
-- **`IOTA-E-IMZO-signed-macos.zip`** — the convenience download. Signed with the
+- **`IOTA-E-IMZO.dmg`** — the convenience download. Signed with the
   maintainer's Apple Developer ID and notarized by Apple, so Gatekeeper doesn't
   interrogate you on first launch. This is almost certainly the one you actually want to
   run day to day.
@@ -108,7 +114,8 @@ the two downloads.**
 
 ```sh
 unzip -q IOTA-E-IMZO-unsigned-macos.zip -d unsigned
-unzip -q IOTA-E-IMZO-signed-macos.zip -d signed
+hdiutil attach IOTA-E-IMZO.dmg -readonly -nobrowse -mountpoint image
+mkdir signed && cp -R "image/IOTA E-IMZO.app" signed/ && hdiutil detach image
 diff -r --exclude=IOTA E-IMZO --exclude=_CodeSignature \
   unsigned/IOTA E-IMZO.app/Contents signed/IOTA E-IMZO.app/Contents
 ```
