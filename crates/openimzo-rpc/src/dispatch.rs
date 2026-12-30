@@ -79,7 +79,9 @@ pub trait CallObserver: Send + Sync {
     /// `outcome` is already formatted for display: `"ok"` when the response
     /// succeeded, otherwise its status code and reason, e.g. `-5000 Ввод
     /// пароля отменен`.
-    fn observe(&self, origin: &str, plugin: &str, name: &str, outcome: &str);
+    ///
+    /// `key` is the key a signing call used, and `None` for every other call.
+    fn observe(&self, origin: &str, plugin: &str, name: &str, outcome: &str, key: Option<crate::ui::KeyRef>);
 }
 
 impl FunctionSpec {
@@ -384,7 +386,17 @@ impl Dispatcher {
                 None => response.status.to_string(),
             }
         };
-        observer.observe(&origin.header, &request.plugin, &request.name, &outcome);
+        observer.observe(&origin.header, &request.plugin, &request.name, &outcome, self.signing_key(request));
+    }
+
+    /// Which key `pkcs7.create_pkcs7` was asked to sign with, from the session its second
+    /// argument names.
+    fn signing_key(&self, request: &Request) -> Option<crate::ui::KeyRef> {
+        if request.plugin != "pkcs7" || request.name != "create_pkcs7" {
+            return None;
+        }
+        let data = self.ctx.sessions.get(request.arg(1))?;
+        Some(crate::ui::KeyRef { path: data.key_store_path?.display().to_string(), alias: data.key_store_alias? })
     }
 
     /// Formats `e` in the language `origin` itself is set to (`Ctx::lang_for`),

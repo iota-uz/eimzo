@@ -1,56 +1,33 @@
 import AppKit
-import Foundation
+import ServiceManagement
 import SwiftUI
 
-/// The four steps the design spec's §4.1 lists, in its own order, shown once — the very first
-/// time this app is ever launched (`AppDelegate.applicationDidFinishLaunching`,
-/// `UserSettings.hasCompletedFirstRun`):
+/// Everything between "just installed" and "websites can sign", on one screen with one button.
 ///
-/// 1. If the original is running, explain the port conflict and offer to quit it and remove its
-///    login item.
-/// 2. Offer TLS trust into the login keychain (`CoreEngine.installTlsTrust()` — always
-///    `systemWide: false`, a security boundary this project does not relax here; see that
-///    method's own doc comment).
-/// 3. Offer launch at login (`SMAppService`, via `SettingsView`'s own `LaunchAtLoginRow`, reused
-///    rather than duplicated).
-/// 4. Import the original's own preferences, if any: language, the PFX search folder, and —
-///    the step most likely to earn goodwill — every API key the person already verified with a
-///    website, re-verified through the core's own signature check rather than trusted on the
-///    file's word (`ApiKeyImporter`, `PreferencesImporter`).
-///
-/// Each step acts immediately when its own button is pressed — there is no final "Save": closing
-/// the window early (the titlebar button, or `Finish`) loses nothing already done, which is also
-/// why `presentIfNeeded` marks the flow as shown before the person has necessarily finished it.
+/// Opens by itself on the first launch, and again from the main window's banner, the menu or
+/// Settings whenever something needs fixing, which is why every row reads the real state instead
+/// of assuming a fresh Mac.
 enum FirstRunFlow {
     @MainActor
     static func presentIfNeeded(coreEngine: CoreEngine) {
         guard !UserSettings.hasCompletedFirstRun else { return }
         UserSettings.hasCompletedFirstRun = true
-        FirstRunWindowController.show(coreEngine: coreEngine)
+        present(coreEngine: coreEngine)
+    }
+
+    @MainActor
+    static func present(coreEngine: CoreEngine) {
+        SetupWindowController.show(coreEngine: coreEngine)
     }
 }
 
-/// Hosts `FirstRunFlowView` in a plain, titled `NSWindow` — not a `Scene` in `OpenImzoApp`,
-/// for the same reason the five request panels aren't (`RequestPanel.swift`'s own doc comment):
-/// this app has no Dock icon, and a `Scene`'s `openWindow` has already shown itself unreliable
-/// for raising an accessory app's own window (`MenuBarContent.openMainWindow`'s doc comment).
-///
-/// Sized once, synchronously, from the content's own `fittingSize` before the hosting view is
-/// ever assigned as the window's content — the exact `RequestPanelController` technique, and for
-/// the same reason: a reactive `NSHostingController.sizingOptions` resize after the window is
-/// already showing is what crashed this app during an earlier task's own manual verification
-/// (`RequestPanelController`'s doc comment). Unlike a request panel, this wizard's *content*
-/// genuinely changes shape across its four steps, so the fixed frame is imposed on the SwiftUI
-/// side instead (`FirstRunFlowView`'s own `.frame(width:height:)`, with a `ScrollView` inside it
-/// for whichever step's content runs long) — `fittingSize` then always measures that same fixed
-/// frame, regardless of which step is showing, so it is computed once, correctly, for the whole
-/// flow's lifetime.
+/// A plain `NSWindow` rather than a `Scene`: this app has no Dock icon, and `openWindow` does not
+/// reliably raise an accessory app's window. The size is fixed and measured once, before the
+/// window shows; a reactive resize of a visible window is what `RequestPanelController`'s own doc
+/// comment records as having crashed this app.
 @MainActor
-private final class FirstRunWindowController: NSObject, NSWindowDelegate {
-    /// At most one at a time; a second `presentIfNeeded` call in the same run (there is none
-    /// today, but nothing enforces that) raises the existing window rather than opening another.
-    private static var current: FirstRunWindowController?
-
+private final class SetupWindowController: NSObject, NSWindowDelegate {
+    private static var current: SetupWindowController?
     private var window: NSWindow?
 
     static func show(coreEngine: CoreEngine) {
@@ -59,31 +36,44 @@ private final class FirstRunWindowController: NSObject, NSWindowDelegate {
             current.window?.makeKeyAndOrderFront(nil)
             return
         }
-        let controller = FirstRunWindowController()
-        controller.open(coreEngine: coreEngine)
+        let controller = SetupWindowController()
         current = controller
+        // Which rows there are decides the window's height, so that is settled before it opens.
+        Task {
+            _ = await coreEngine.waitForListeners()
+            var found: ImportedPreferences?
+            if !UserSettings.hasImportedOriginalSettings {
+                let imported = await Task.detached(priority: .userInitiated) { PreferencesImporter.find() }.value
+                found = imported.flatMap { $0.apiKeys.isEmpty && $0.pfxSearchFolder == nil ? nil : $0 }
+            }
+            controller.open(coreEngine: coreEngine, found: found)
+        }
     }
 
-    private func open(coreEngine: CoreEngine) {
-        // Same reasoning as every other separately-hosted surface in this app
-        // (`MacUiDelegate.locale`, `OpenImzoApp`'s own root-view environment): a window built
-        // directly, outside the `Scene` graph, does not inherit `\.locale` from anywhere and must
-        // be given it explicitly.
-        let locale = coreEngine.appLanguage.locale
-        let content = FirstRunFlowView(coreEngine: coreEngine, onFinished: { [weak self] in self?.window?.close() })
-            .environment(\.locale, locale)
-
-        let hostingView = NSHostingView(rootView: content)
+    private func open(coreEngine: CoreEngine, found: ImportedPreferences?) {
+        let portsAreUp = coreEngine.status.map { $0.ws && $0.wss } ?? true
+        let hasQuitRow = !portsAreUp || MacPlatform().isLegacyClientProcessRunning()
+        let height: CGFloat = 470 + (hasQuitRow ? 58 : 0) + (found == nil ? 0 : 54)
+        let hostingView = NSHostingView(
+            rootView: SetupRoot(
+                coreEngine: coreEngine, found: found, height: height,
+                onFinished: { [weak self] in self?.window?.close() }
+            )
+        )
         let size = hostingView.fittingSize
         hostingView.frame = NSRect(origin: .zero, size: size)
 
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.titled, .closable, .miniaturizable],
+            styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
-        window.title = locale.localizedAppString("Welcome to %@", AppIdentity.productName)
+        window.title = AppIdentity.productName
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.standardWindowButton(.miniaturizeButton)?.isHidden = true
+        window.standardWindowButton(.zoomButton)?.isHidden = true
         window.isReleasedWhenClosed = false
         window.contentView = hostingView
         window.center()
@@ -92,6 +82,8 @@ private final class FirstRunWindowController: NSObject, NSWindowDelegate {
 
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+        // Otherwise the first focus ring lands on "Choose…" and competes with the main button.
+        window.makeFirstResponder(nil)
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -99,172 +91,300 @@ private final class FirstRunWindowController: NSObject, NSWindowDelegate {
     }
 }
 
-private enum FirstRunStep: Int, CaseIterable {
-    case originCheck, tlsTrust, launchAtLogin, importPreferences
-}
-
-/// The wizard's shell: a fixed-size frame with a step indicator, a scrollable content area for
-/// whichever step is current, and Back/Next/Finish navigation. Every step commits its own change
-/// immediately when its own control is used — this shell only moves between them.
-struct FirstRunFlowView: View {
+/// Re-reads the app language on every change, so the picker on this very screen takes effect here.
+private struct SetupRoot: View {
     var coreEngine: CoreEngine
+    let found: ImportedPreferences?
+    let height: CGFloat
     var onFinished: () -> Void
 
-    @State private var step: FirstRunStep = .originCheck
+    var body: some View {
+        SetupView(coreEngine: coreEngine, found: found, height: height, onFinished: onFinished)
+            .environment(\.locale, coreEngine.appLanguage.locale)
+    }
+}
+
+private enum SetupStepState: Equatable {
+    case todo, working, done, failed
+}
+
+struct SetupView: View {
+    var coreEngine: CoreEngine
+    /// What there is to bring over from the original, if anything.
+    let found: ImportedPreferences?
+    /// Decided once, before the window opens; see `SetupWindowController`.
+    let height: CGFloat
+    var onFinished: () -> Void
+
+    @Environment(\.locale) private var locale
+    @State private var originalWasRunning = MacPlatform().isLegacyClientProcessRunning()
+    @State private var quitState = SetupStepState.todo
+    @State private var trustState = SetupStepState.todo
+    @State private var loginState = SetupStepState.todo
+    @State private var importState = SetupStepState.todo
+    @State private var wantsLaunchAtLogin = true
+    @State private var importedSites = 0
+    @State private var isWorking = false
+
+    private var isTrusted: Bool { coreEngine.status?.tlsTrusted ?? false }
+
+    /// The ports are taken but the original's own bundle is not running: some other copy of it,
+    /// which this app can name but cannot quit.
+    private var portsTakenByOther: Bool {
+        guard !originalWasRunning, let status = coreEngine.status else { return false }
+        return !status.ws || !status.wss
+    }
+
+    private var isReady: Bool {
+        guard let status = coreEngine.status else { return false }
+        return status.ws && status.wss && status.tlsTrusted
+            && (loginState == .done || !wantsLaunchAtLogin)
+            && (found == nil || importState == .done)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            stepDots
+            header
+            VStack(spacing: 0) {
+                if originalWasRunning {
+                    SetupRow(
+                        state: quitState,
+                        title: "Quit E-IMZO",
+                        detail: quitState == .failed
+                            ? "Quit it yourself, then try again."
+                            : "Only one of the two can answer websites at a time. It stays installed."
+                    )
+                } else if portsTakenByOther {
+                    SetupRow(
+                        state: .failed,
+                        title: "Another E-IMZO is running",
+                        detail: "Quit it yourself, then try again."
+                    )
+                }
+                SetupRow(
+                    state: isTrusted ? .done : trustState,
+                    title: "Let websites connect",
+                    detail: trustState == .failed && !isTrusted
+                        ? "macOS did not confirm it. Try again and enter this Mac's password."
+                        : "macOS will ask for this Mac's password once."
+                )
+                SetupRow(
+                    state: loginState,
+                    title: "Start with this Mac",
+                    detail: loginState == .failed
+                        ? "macOS did not allow it. You can switch it on later in Settings."
+                        : "Websites can sign without you opening the app first."
+                ) {
+                    Toggle("Start with this Mac", isOn: $wantsLaunchAtLogin)
+                        .labelsHidden()
+                        .toggleStyle(PlateToggleStyle(showsLabel: false))
+                        .disabled(isWorking || loginState == .done)
+                }
+                if let found {
+                    SetupRow(
+                        state: importState,
+                        title: "Bring over E-IMZO settings",
+                        detail: importState == .done
+                            ? "Sites: \(String(importedSites))"
+                            : "Sites: \(String(found.apiKeys.count))"
+                    )
+                }
+            }
+            .padding(.horizontal, 32)
+
+            KeyDropArea(coreEngine: coreEngine)
+                .padding(.horizontal, 32)
                 .padding(.top, 20)
-                .padding(.bottom, 12)
 
-            ScrollView {
-                stepContent
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            Divider()
-
-            HStack {
-                if step != .originCheck {
-                    Button("Back") { step = previous(step) }
-                }
-                Spacer()
-                if step == .importPreferences {
-                    Button("Finish", action: onFinished)
-                        .keyboardShortcut(.defaultAction)
-                } else {
-                    Button("Next") { step = next(step) }
-                        .keyboardShortcut(.defaultAction)
-                }
-            }
-            .padding(16)
+            Spacer(minLength: 0)
+            footer
         }
-        .frame(width: 520, height: 560)
-        // Harmless if the engine's own construction `Task` already delivered a status by the time
-        // this appears — `CoreEngine.refreshStatus()` is a plain re-read, not a toggle — and
-        // necessary if this window opens before that first read lands, which is the ordinary case
-        // right after launch.
-        .task { await coreEngine.refreshStatus() }
-    }
-
-    @ViewBuilder private var stepContent: some View {
-        switch step {
-        case .originCheck: OriginCheckStepView()
-        case .tlsTrust: TlsTrustStepView(coreEngine: coreEngine)
-        case .launchAtLogin: LaunchAtLoginStepView(coreEngine: coreEngine)
-        case .importPreferences: ImportStepView(coreEngine: coreEngine)
+        .frame(width: 480, height: height)
+        .background(Theme.canvas.ignoresSafeArea())
+        .task {
+            loginState = SMAppService.mainApp.status == .enabled ? .done : .todo
         }
     }
 
-    /// Purely visual — four dots, no text — so the step count needs no translated "Step %@ of
-    /// %@" string at all.
-    private var stepDots: some View {
-        HStack(spacing: 8) {
-            ForEach(FirstRunStep.allCases, id: \.self) { candidate in
-                Circle()
-                    .fill(candidate == step ? Color.accentColor : Color.secondary.opacity(0.3))
-                    .frame(width: 7, height: 7)
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            GuillocheView(figure: .brand, lineWidth: 0.6)
+                .frame(width: 76, height: 76)
+                .padding(.bottom, 14)
+            Text(isReady ? "Everything is ready" : "Set up \(AppIdentity.productName)")
+                .font(.system(size: 22, weight: .semibold))
+                .tracking(-0.3)
+            Text(isReady ? "Websites can now ask you to sign." : "One button, about a minute.")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 32)
+        .padding(.top, 16)
+        .padding(.bottom, 16)
+        .overlay(alignment: .topTrailing) {
+            Picker("Language", selection: Binding(
+                get: { coreEngine.appLanguage },
+                set: { language in Task { await coreEngine.setAppLanguage(language) } }
+            )) {
+                ForEach(AppLanguage.allCases) { Text(verbatim: $0.displayName).tag($0) }
             }
+            .labelsHidden()
+            .fixedSize()
+            .controlSize(.small)
+            .padding(.trailing, 32)
+            .padding(.top, 16)
         }
     }
 
-    private func previous(_ step: FirstRunStep) -> FirstRunStep {
-        FirstRunStep(rawValue: step.rawValue - 1) ?? .originCheck
+    private var footer: some View {
+        HStack {
+            if !isReady {
+                Button("Later", action: onFinished)
+                    .buttonStyle(.largePlate)
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(isWorking)
+            }
+            Spacer()
+            if isWorking { ProgressView().controlSize(.small) }
+            if isReady {
+                Button("Done", action: onFinished)
+                    .buttonStyle(.largePrimaryPlate)
+                    .keyboardShortcut(.defaultAction)
+            } else {
+                Button("Set Up") { Task { await setUp() } }
+                    .buttonStyle(.largePrimaryPlate)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(isWorking)
+            }
+        }
+        .padding(.horizontal, 32)
+        .padding(.vertical, 24)
     }
 
-    private func next(_ step: FirstRunStep) -> FirstRunStep {
-        FirstRunStep(rawValue: step.rawValue + 1) ?? .importPreferences
+    /// Every unfinished row, in the order they depend on each other: the ports have to be free
+    /// before there is a connection to trust, and importing sites goes through that connection.
+    /// Safe to press again after a failure; whatever is already done is skipped.
+    private func setUp() async {
+        isWorking = true
+        defer { isWorking = false }
+
+        originalWasRunning = originalWasRunning || MacPlatform().isLegacyClientProcessRunning()
+        if originalWasRunning, quitState != .done {
+            quitState = .working
+            quitState = await OriginalClient.quit() ? .done : .failed
+            // Best effort: without it E-IMZO comes back at the next login and takes the ports.
+            if quitState == .done { await LoginItemRemover.removeOriginalLoginItem() }
+        }
+        await coreEngine.restartListeners()
+
+        if !isTrusted {
+            trustState = .working
+            await coreEngine.installTlsTrust()
+            await coreEngine.refreshStatus()
+            trustState = isTrusted ? .done : .failed
+        }
+
+        if wantsLaunchAtLogin, loginState != .done {
+            loginState = .working
+            do {
+                try SMAppService.mainApp.register()
+                loginState = .done
+            } catch {
+                loginState = .failed
+                wantsLaunchAtLogin = false
+            }
+            if var settings = coreEngine.settings {
+                settings.launchAtLogin = loginState == .done
+                await coreEngine.updateSettings(settings)
+            }
+        }
+
+        if let found, importState != .done, let status = coreEngine.status, status.ws {
+            importState = .working
+            await bringOver(found, wsPort: status.wsPort)
+            importState = .done
+            UserSettings.hasImportedOriginalSettings = true
+        }
+    }
+
+    /// The search folder and the sites. Each site's key is checked again by the core's own
+    /// signature check, one call per pair: a preferences file is not a trusted source, and the
+    /// bulk form of the call stops at the first bad pair.
+    private func bringOver(_ imported: ImportedPreferences, wsPort: UInt16) async {
+        if let folder = imported.pfxSearchFolder, folder != "/Volumes",
+           !UserSettings.extraKeyFolders.contains(folder) {
+            UserSettings.extraKeyFolders.append(folder)
+            await coreEngine.rescanKeys()
+        }
+        importedSites = 0
+        for pair in imported.apiKeys {
+            if await ApiKeyImporter.verify(domain: pair.domain, key: pair.key, wsPort: wsPort) == .verified {
+                importedSites += 1
+            }
+        }
+        await coreEngine.refreshSites()
     }
 }
 
-// MARK: - Step 1: the original
-
-/// If the original is running, offers to quit it and remove its own classic "Login Item" —
-/// added by its own `autostart` script (`tell application "System Events" to make new login
-/// item`, not a `LaunchAgent`) — reusing `MacPlatform`'s own detection rather than a second one,
-/// per the controller addendum. Specifically `isLegacyClientProcessRunning()`, not the combined
-/// `isLegacyClientRunning()`: running the built app for this task's own verification showed
-/// that method's port-probe half reports a false "yes" once this app's *own* engine has already
-/// bound the very same production ports, which by the time a person reaches this step has
-/// usually already happened — see that method's own doc comment for the full reasoning.
-private struct OriginCheckStepView: View {
-    @State private var isRunning = MacPlatform().isLegacyClientProcessRunning()
-    @State private var isWorking = false
-    @State private var didAct = false
-    @State private var quitOK = false
-    @State private var removedOK = false
+/// One line of the checklist: what it is, why, and how it went.
+private struct SetupRow<Accessory: View>: View {
+    let state: SetupStepState
+    let title: LocalizedStringKey
+    let detail: LocalizedStringKey
+    @ViewBuilder var accessory: Accessory
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Label("The Original E-IMZO", systemImage: "exclamationmark.triangle")
-                .font(.headline)
-
-            if isRunning {
-                // Real string interpolation, not a literal "%@": only an actual `\(...)`
-                // argument gives `LocalizedStringKey` something to substitute into the resolved
-                // template — a literal "%@" would show up on screen unreplaced.
-                Text(
-                    "\(AppIdentity.productName) and the original use the same two ports, so only one can run at a time. Quit the original and remove it from your login items to avoid the conflict."
-                )
-                .font(.callout)
-
-                if didAct {
-                    Label("Quit the original app", systemImage: quitOK ? "checkmark.circle.fill" : "xmark.circle")
-                        .foregroundStyle(quitOK ? .green : .secondary)
-                    Label(
-                        "Remove it from your login items",
-                        systemImage: removedOK ? "checkmark.circle.fill" : "xmark.circle"
-                    )
-                    .foregroundStyle(removedOK ? .green : .secondary)
-                    if !quitOK || !removedOK {
-                        Text("You can also do this yourself in System Settings, under General > Login Items.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                } else {
-                    Button {
-                        Task { await act() }
-                    } label: {
-                        if isWorking {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Text("Quit the Original and Remove It From Login Items")
-                        }
-                    }
-                    .disabled(isWorking)
+        VStack(spacing: 0) {
+            Hairline()
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 13, weight: .medium))
+                    Text(detail)
+                        .font(.system(size: 12))
+                        .foregroundStyle(state == .failed ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(.secondary))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-            } else {
-                Text("The original E-IMZO isn't running right now — nothing to do here.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                switch state {
+                case .todo: accessory
+                case .working: ProgressView().controlSize(.small)
+                case .done:
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.good)
+                        .accessibilityLabel("Done")
+                case .failed:
+                    Image(systemName: "exclamationmark")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.danger)
+                        .accessibilityLabel("Needs attention")
+                }
             }
+            .padding(.vertical, 11)
         }
     }
+}
 
-    private func act() async {
-        isWorking = true
-        let workspace = NSWorkspace.shared
-        let originalRunning = { workspace.runningApplications.contains { $0.bundleIdentifier == MacPlatform.legacyBundleIdentifier } }
-        let apps = workspace.runningApplications.filter { $0.bundleIdentifier == MacPlatform.legacyBundleIdentifier }
-        for app in apps { _ = app.terminate() }
-        // `NSRunningApplication.terminate()` only requests termination; give it a moment to
-        // actually happen before reporting failure; ten tries at 300ms is a low, arbitrary bound
-        // — not a promise the original always quits this fast, only that this step doesn't hang
-        // waiting on a process that refuses to.
-        if !apps.isEmpty {
-            for _ in 0..<10 {
-                try? await Task.sleep(for: .milliseconds(300))
-                if !originalRunning() { break }
-            }
+extension SetupRow where Accessory == EmptyView {
+    init(state: SetupStepState, title: LocalizedStringKey, detail: LocalizedStringKey) {
+        self.init(state: state, title: title, detail: detail) { EmptyView() }
+    }
+}
+
+private enum OriginalClient {
+    private static func running() -> [NSRunningApplication] {
+        NSWorkspace.shared.runningApplications.filter { $0.bundleIdentifier == MacPlatform.legacyBundleIdentifier }
+    }
+
+    /// Asks it to quit, the ordinary way, and waits a few seconds for that to happen.
+    @MainActor
+    static func quit() async -> Bool {
+        for app in running() { app.terminate() }
+        for _ in 0..<20 where !running().isEmpty {
+            try? await Task.sleep(for: .milliseconds(250))
         }
-        quitOK = !originalRunning()
-        removedOK = await LoginItemRemover.removeOriginalLoginItem()
-        isWorking = false
-        didAct = true
-        isRunning = MacPlatform().isLegacyClientProcessRunning()
+        return running().isEmpty
     }
 }
 
@@ -283,6 +403,7 @@ private struct OriginCheckStepView: View {
 /// OS-owned window this app cannot and must not script past, the same category as `Engine
 /// .installTlsTrust`'s keychain prompt.
 private enum LoginItemRemover {
+    @discardableResult
     static func removeOriginalLoginItem() async -> Bool {
         guard let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: MacPlatform.legacyBundleIdentifier) else {
             return false
@@ -317,286 +438,6 @@ private enum LoginItemRemover {
     }
 }
 
-// MARK: - Step 2: TLS trust
-
-/// Reuses `SettingsView`'s own "TLS Trust" vocabulary word for word — the same screen a person
-/// would otherwise find this in later, so first run and Settings never describe the same toggle
-/// two different ways. `CoreEngine.installTlsTrust()` always installs into the login keychain
-/// only; see that method's own doc comment for why the System keychain is out of scope here, not
-/// merely unfinished.
-private struct TlsTrustStepView: View {
-    var coreEngine: CoreEngine
-
-    @State private var isInstalling = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Label("TLS Trust", systemImage: "lock.shield")
-                .font(.headline)
-
-            Text(
-                "Websites talk to \(AppIdentity.productName) over a local, encrypted connection. Trusting its certificate in your login keychain stops your browser from warning about it."
-            )
-            .font(.callout)
-
-            if let status = coreEngine.status {
-                LabeledContent("Trust Status") {
-                    Label(
-                        status.tlsTrusted ? "Trusted" : "Not Trusted",
-                        systemImage: status.tlsTrusted ? "lock.fill" : "lock.slash.fill"
-                    )
-                    .foregroundStyle(status.tlsTrusted ? .green : .red)
-                }
-                HStack {
-                    Text("Installs into your login keychain only.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button {
-                        Task {
-                            isInstalling = true
-                            _ = await coreEngine.installTlsTrust()
-                            isInstalling = false
-                        }
-                    } label: {
-                        Text(isInstalling ? "Installing…" : "Install Trust")
-                    }
-                    .disabled(isInstalling || status.tlsTrusted)
-                }
-            } else {
-                ProgressView()
-            }
-        }
-    }
-}
-
-// MARK: - Step 3: launch at login
-
-/// `LaunchAtLoginRow` is `SettingsView`'s own row, reused rather than duplicated — same
-/// `SMAppService` register/unregister handling, same error surfacing, in both places.
-private struct LaunchAtLoginStepView: View {
-    var coreEngine: CoreEngine
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Label("Startup", systemImage: "arrow.clockwise.circle")
-                .font(.headline)
-
-            Text("Start \(AppIdentity.productName) automatically when you log in, the way the original did.")
-                .font(.callout)
-
-            if let settings = coreEngine.settings {
-                LaunchAtLoginRow(coreEngine: coreEngine, settings: settings)
-            } else {
-                ProgressView()
-            }
-        }
-    }
-}
-
-// MARK: - Step 4: import
-
-private enum ImportRowStatus {
-    case pending, verifying, verified, notVerified, couldNotCheck
-}
-
-private struct ImportRow: Identifiable {
-    let id: String
-    var status: ImportRowStatus
-}
-
-private enum ImportScanState {
-    case scanning
-    case nothingFound
-    case found(ImportedPreferences)
-}
-
-/// The step most likely to earn goodwill, per the brief: a person who already trusted a dozen
-/// government sites in the original should not have to approve them again. Scanning is a plain
-/// read (`PreferencesImporter`, on appear, always safe); importing is an explicit action — the
-/// same "explain, then let a button do it" shape as steps 2 and 3 — because it makes real calls
-/// into the running engine and changes settings, not because there is anything to hide about it.
-///
-/// Every verified pair is re-verified through the core's own real signature check
-/// (`ApiKeyImporter`, one `apikey` RPC call per pair over this engine's own plain WebSocket
-/// listener) rather than copied on the preferences file's word — a preferences file is not a
-/// trusted source, and the core already has the exact verifier that would refuse an invalid one.
-private struct ImportStepView: View {
-    var coreEngine: CoreEngine
-
-    @State private var scanState: ImportScanState = .scanning
-    @State private var rows: [ImportRow] = []
-    @State private var isImporting = false
-    @State private var hasImported = false
-    @State private var listenerUnavailable = false
-    @State private var verifiedCount = 0
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Label("Import From the Original", systemImage: "tray.and.arrow.down")
-                .font(.headline)
-
-            switch scanState {
-            case .scanning:
-                ProgressView()
-            case .nothingFound:
-                // A calm, success-shaped state, not an error one — this is the ordinary outcome
-                // for most people running this for the first time, per the controller addendum,
-                // and must never look like something went wrong.
-                Label("Nothing to Import", systemImage: "checkmark.circle")
-                    .font(.subheadline)
-                Text("No previous E-IMZO settings were found on this Mac — you're starting fresh.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            case .found(let imported):
-                foundView(imported)
-            }
-        }
-        .task {
-            // Off the main actor: `PreferencesImporter.find()` does real file I/O against a path
-            // this app does not control the other end of — see its own doc comment for why a
-            // plain, ordinary stalled network home directory is reason enough on its own, quite
-            // apart from a hostile symlink.
-            let found = await Task.detached(priority: .userInitiated) {
-                PreferencesImporter.find()
-            }.value
-            scanState = found.map(ImportScanState.found) ?? .nothingFound
-        }
-    }
-
-    @ViewBuilder
-    private func foundView(_ imported: ImportedPreferences) -> some View {
-        Text("Found settings from the original E-IMZO:")
-            .font(.callout)
-
-        VStack(alignment: .leading, spacing: 4) {
-            if let lang = imported.lang, let language = AppLanguage(rawValue: lang) {
-                Text("Interface language: \(language.displayName)")
-            }
-            if let folder = imported.pfxSearchFolder, folder != "/Volumes" {
-                Text("Key search folder: \(folder)")
-            }
-            if !imported.apiKeys.isEmpty {
-                Text("\(String(imported.apiKeys.count)) verified sites")
-            }
-        }
-        .font(.callout)
-        .foregroundStyle(.secondary)
-
-        if !hasImported {
-            Button {
-                Task { await performImport(imported) }
-            } label: {
-                Text(isImporting ? "Importing…" : "Import")
-            }
-            .disabled(isImporting)
-        }
-
-        if listenerUnavailable {
-            Text(
-                "\(AppIdentity.productName)'s own listener isn't running yet, most likely because the original is still running. Finish the previous step, then try again."
-            )
-            .font(.caption)
-            .foregroundStyle(.orange)
-        }
-
-        if !rows.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(rows) { row in
-                    HStack {
-                        Text(verbatim: row.id)
-                        Spacer()
-                        rowStatusView(row.status)
-                    }
-                    .font(.caption)
-                }
-            }
-        }
-
-        if hasImported, !imported.apiKeys.isEmpty {
-            Text("Imported \(String(verifiedCount)) of \(String(imported.apiKeys.count)) sites.")
-                .font(.callout)
-        }
-    }
-
-    @ViewBuilder
-    private func rowStatusView(_ status: ImportRowStatus) -> some View {
-        switch status {
-        case .pending:
-            EmptyView()
-        case .verifying:
-            ProgressView().controlSize(.small)
-        case .verified:
-            Label("Verified", systemImage: "checkmark.circle.fill")
-                .labelStyle(.iconOnly)
-                .foregroundStyle(.green)
-        case .notVerified:
-            Label("Not Verified", systemImage: "xmark.circle")
-                .labelStyle(.iconOnly)
-                .foregroundStyle(.secondary)
-        case .couldNotCheck:
-            Label("Could Not Check", systemImage: "questionmark.circle")
-                .labelStyle(.iconOnly)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    /// Applies the language and folder immediately — neither needs the engine's own WebSocket
-    /// listener — then, if there are any API keys, re-verifies each one in turn. One connection
-    /// per pair, never the bulk `apikey domain,key,domain,key,…` form: the core's own handler
-    /// (`main_::apikey` in `openimzo-rpc`) aborts the whole call at the first pair that fails to
-    /// verify, which would silently skip every entry listed after a single bad one — exactly the
-    /// failure this import must not have.
-    ///
-    /// `hasImported` — which hides the Import button — is set only on a path that actually ran an
-    /// import (language/folder alone, or a completed verification pass), never on the
-    /// listener-unavailable bail-out below: nothing was imported in that case, so the button stays
-    /// available to retry right here once the listener comes up, rather than only coming back
-    /// after a Back/Next round trip remounts this view from scratch.
-    private func performImport(_ imported: ImportedPreferences) async {
-        isImporting = true
-        defer { isImporting = false }
-
-        if let lang = imported.lang, let language = AppLanguage(rawValue: lang) {
-            await coreEngine.setAppLanguage(language)
-        }
-        if let folder = imported.pfxSearchFolder, folder != "/Volumes", !UserSettings.extraKeyFolders.contains(folder) {
-            UserSettings.extraKeyFolders.append(folder)
-            await coreEngine.rescanKeys()
-        }
-
-        guard !imported.apiKeys.isEmpty else {
-            hasImported = true
-            return
-        }
-        rows = imported.apiKeys.map { ImportRow(id: $0.domain, status: .pending) }
-
-        await coreEngine.refreshStatus()
-        guard let status = coreEngine.status, status.ws else {
-            listenerUnavailable = true
-            rows = []
-            return
-        }
-        listenerUnavailable = false
-        hasImported = true
-        verifiedCount = 0
-        for index in imported.apiKeys.indices {
-            rows[index].status = .verifying
-            let pair = imported.apiKeys[index]
-            let outcome = await ApiKeyImporter.verify(domain: pair.domain, key: pair.key, wsPort: status.wsPort)
-            switch outcome {
-            case .verified:
-                rows[index].status = .verified
-                verifiedCount += 1
-            case .rejected:
-                rows[index].status = .notVerified
-            case .networkFailure:
-                rows[index].status = .couldNotCheck
-            }
-        }
-    }
-}
-
 /// What `PreferencesImporter` found in a throwaway copy of the original's preferences — nothing
 /// has been verified or applied yet.
 struct ImportedPreferences: Sendable {
@@ -612,7 +453,7 @@ struct ImportedPreferences: Sendable {
 }
 
 /// Reads the original's own preferences — never trusting anything in them beyond what
-/// `ImportStepView` re-verifies through the core — from whichever of the two files a Java
+/// `SetupView` re-verifies through the core — from whichever of the two files a Java
 /// preferences implementation on macOS is known to write them to (the controller addendum):
 /// `~/Library/Preferences/uz.yt.eimzo.plist`, the original's own dedicated file, or — on other
 /// JDKs — the shared `~/Library/Preferences/com.the original.util.prefs.plist` every Java
@@ -627,7 +468,7 @@ struct ImportedPreferences: Sendable {
 /// app's point of view: someone may still want to run the original while they try this one.
 ///
 /// **Never called from the main actor.** `find()` is a plain synchronous function — its caller
-/// (`ImportStepView`) runs it inside `Task.detached`, off the main actor, before ever touching
+/// (`SetupView`) runs it inside `Task.detached`, off the main actor, before ever touching
 /// `@State`. This is not only about a hostile symlink (`isRegularFile` below closes that case on
 /// its own, by refusing to open anything the live path resolves to that isn't a plain file); an
 /// entirely ordinary stalled or slow network home directory — not unusual in exactly the

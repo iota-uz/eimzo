@@ -161,6 +161,8 @@ pub struct ActivityEntry {
     pub origin: String,
     pub function: String,
     pub outcome: String,
+    /// The key a signing call used; `None` for every other call.
+    pub key: Option<crate::delegate::KeyRef>,
 }
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]

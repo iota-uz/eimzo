@@ -22,14 +22,6 @@ enum MenuBarIconState {
         }
     }
 
-    var symbolName: String {
-        switch self {
-        case .idle: "checkmark.seal"
-        case .requestInFlight: "ellipsis.circle"
-        case .problem: "exclamationmark.triangle"
-        }
-    }
-
     /// `LocalizedStringKey`, not `String`: a plain `String` here would make
     /// `.accessibilityLabel(state.accessibilityDescription)` render verbatim in whatever
     /// language this literal was written in, never looked up in the string catalogue.
@@ -42,126 +34,198 @@ enum MenuBarIconState {
     }
 }
 
-/// The menu bar item's label (the glyph shown in the menu bar itself).
-struct MenuBarIcon: View {
-    var coreEngine: CoreEngine
+/// The rosette as a menu bar glyph: the plain ring when all is well, a filled centre while a
+/// website is waiting, and a dot beside it when something needs fixing.
+@MainActor
+private enum MenuBarGlyph {
+    static let idle = image(.idle)
+    static let requestInFlight = image(.requestInFlight)
+    static let problem = image(.problem)
+    static let signed: NSImage = {
+        let symbol = NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 13, weight: .semibold)) ?? idle
+        symbol.isTemplate = true
+        return symbol
+    }()
 
-    var body: some View {
-        let state = MenuBarIconState(coreEngine: coreEngine)
-        Image(systemName: state.symbolName)
-            .accessibilityLabel(state.accessibilityDescription)
+    private static func image(_ state: MenuBarIconState) -> NSImage {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { bounds in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            let ring = Guilloche.Ring(middle: 0.68, width: 0.3, waves: 8, strands: 2, scallop: 0, flip: 1)
+            let figure = Guilloche(symmetry: 8, rings: [ring])
+            context.setLineWidth(1.1)
+            for phase in [0, 0.5] {
+                context.addPath(figure.path(ring, phase: phase, in: bounds.insetBy(dx: 1, dy: 1)).cgPath)
+            }
+            context.strokePath()
+            switch state {
+            case .idle: break
+            case .requestInFlight:
+                context.fillEllipse(in: bounds.insetBy(dx: 6.2, dy: 6.2))
+            case .problem:
+                let dot = CGRect(x: 11, y: 11, width: 6.5, height: 6.5)
+                context.setBlendMode(.clear)
+                context.fillEllipse(in: dot.insetBy(dx: -1.5, dy: -1.5))
+                context.setBlendMode(.normal)
+                context.fillEllipse(in: dot)
+            }
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 }
 
-/// What drops down when the menu bar item is clicked.
-///
-/// "Developer Mode" and "Launch at Login" are deliberately shown here read-only and disabled
-/// rather than removed: both are real settings a person can change, one screen away in Settings,
-/// and the menu is the fastest place to see what they are currently set to. A control that is
-/// visibly disabled says "not here"; a missing one says "not anywhere".
-///
-/// "Check for Updates" is wired. It was a placeholder for a Sparkle integration that this project
-/// then decided against — see `UpdateChecker`, which asks GitHub and never installs anything —
-/// and leaving it greyed out afterwards would have been claiming a feature was missing while it
-/// sat finished one menu away.
-struct MenuBarContent: View {
+/// The menu bar item's label (the glyph shown in the menu bar itself).
+struct MenuBarIcon: View {
     var coreEngine: CoreEngine
-    var updateChecker: UpdateChecker
+    @State private var hasJustSigned = false
+
+    var body: some View {
+        let state = MenuBarIconState(coreEngine: coreEngine)
+        Image(nsImage: hasJustSigned ? MenuBarGlyph.signed : glyph(state))
+            .accessibilityLabel(state.accessibilityDescription)
+            // The prompt closes before the signature exists. This is where it says it worked.
+            .onChange(of: coreEngine.signatures.records.first?.id) { old, new in
+                guard let new, let first = coreEngine.signatures.records.first, first.id == new, new != old,
+                      first.date.timeIntervalSinceNow > -5 else { return }
+                hasJustSigned = true
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    hasJustSigned = false
+                }
+            }
+    }
+
+    private func glyph(_ state: MenuBarIconState) -> NSImage {
+        switch state {
+        case .idle: MenuBarGlyph.idle
+        case .requestInFlight: MenuBarGlyph.requestInFlight
+        case .problem: MenuBarGlyph.problem
+        }
+    }
+}
+
+/// What opens under the menu bar icon: is it working, which keys are here, what was signed last.
+/// Everything a person needs on an ordinary day, without the main window.
+struct MenuBarContent: View {
+    private static let keyLimit = 5
+    private static let signatureLimit = 3
+
+    var coreEngine: CoreEngine
 
     @Environment(\.openWindow) private var openWindow
     @Environment(\.locale) private var locale
+    /// Read so the rows redraw when masking is switched; `CoreEngine.card(for:)` applies it.
     @AppStorage(UserSettings.maskSensitiveDataKey) private var maskSensitiveData = false
 
     var body: some View {
-        Group {
-            Button("Open \(AppIdentity.productName)") {
-                openMainWindow()
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(verbatim: AppIdentity.productName)
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                StatusButton(coreEngine: coreEngine)
             }
-
-            Menu("Keys") {
-                if coreEngine.keys.isEmpty {
-                    Text("No keys found")
-                        .disabled(true)
-                } else {
-                    ForEach(coreEngine.keys, id: \.fullPath) { key in
-                        // An Uzbek key file is named after the identifier inside it, so the file
-                        // name is exactly the thing Settings' masking switch exists to hide. The
-                        // validity word beside it stays, which is what makes the entry still
-                        // worth having while masked.
-                        Button("\(SensitiveText.render(key.name, hidden: maskSensitiveData)) — \(validityWord(for: key))") {
-                            coreEngine.pendingKeySelection = key.fullPath
-                            openMainWindow()
-                        }
-                    }
-                }
+            .padding(.leading, 14)
+            .padding(.trailing, 10)
+            .frame(height: 46)
+            Hairline()
+            keys.padding(6)
+            signatures
+            Hairline()
+            VStack(spacing: 0) {
+                command("Open \(AppIdentity.productName)", key: "o", hint: "⌘O") { open(.keys) }
+                command("Add Key…", key: "n", hint: "⌘N") { Task { await add() } }
+                command("Settings", key: ",", hint: "⌘,") { open(.settings) }
+                command("Quit \(AppIdentity.productName)", key: "q", hint: "⌘Q") { NSApplication.shared.terminate(nil) }
             }
-
-            Divider()
-
-            Toggle("Developer Mode", isOn: .constant(coreEngine.status?.devMode ?? false))
-                .disabled(true)
-            Menu("Language") {
-                ForEach(AppLanguage.allCases) { language in
-                    Button {
-                        Task { await coreEngine.setAppLanguage(language) }
-                    } label: {
-                        // `verbatim:` deliberately: a language's own name for itself is never
-                        // re-expressed in whichever language happens to be selected right now —
-                        // see `AppLanguage.displayName`'s own doc comment.
-                        if coreEngine.appLanguage == language {
-                            Label {
-                                Text(verbatim: language.displayName)
-                            } icon: {
-                                Image(systemName: "checkmark")
-                            }
-                        } else {
-                            Text(verbatim: language.displayName)
-                        }
-                    }
-                }
-            }
-            Toggle("Launch at Login", isOn: .constant(false))
-                .disabled(true)
-            Button(updateChecker.isChecking ? "Checking…" : "Check for Updates…") {
-                Task {
-                    await updateChecker.checkNow()
-                    // Opening the window is the point: the result lands in Settings, and a
-                    // banner appears there and on every other section if there is an update.
-                    openMainWindow()
-                }
-            }
-            .disabled(updateChecker.isChecking)
-
-            Divider()
-
-            Button("Quit \(AppIdentity.productName)") {
-                NSApplication.shared.terminate(nil)
-            }
-            .keyboardShortcut("q")
+            .padding(6)
         }
+        .frame(width: 312)
         .task {
             await coreEngine.refreshStatus()
             await coreEngine.refreshKeys()
         }
     }
 
-    /// `openWindow(id:)` alone creates the window the first time, but this app has no Dock icon
-    /// (`LSUIElement`) — an accessory app doesn't automatically raise or activate an existing
-    /// window the way a regular app's would, so once the person has clicked away from it (or
-    /// closed it) a second `openWindow` call can leave it open but not actually in front, with no
-    /// Dock icon to click to bring it back. `NSApp.activate` is the same call
-    /// `RequestPanelController.present()` already makes for request panels, for the same reason.
-    private func openMainWindow() {
-        NSApp.activate(ignoringOtherApps: true)
-        openWindow(id: MainWindow.id)
+    private func command(
+        _ title: LocalizedStringKey, key: KeyEquivalent, hint: String, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(verbatim: hint).foregroundStyle(.tertiary).accessibilityHidden(true)
+            }
+            .font(.system(size: 13))
+            .frame(height: 28)
+        }
+        .buttonStyle(RowButtonStyle())
+        .keyboardShortcut(key)
     }
 
-    /// `key.name` is data, interpolated as-is; the validity word beside it is chrome text, and
-    /// must not be. Resolving it explicitly, rather than interpolating a raw `"expired"`/`"valid"`
-    /// ternary straight into the button's title string, is what makes it actually translate:
-    /// a literal nested inside a larger interpolated string is substituted verbatim, never looked
-    /// up in the catalogue — the exact mistake this task's brief calls out.
-    private func validityWord(for key: KeyEntry) -> String {
-        locale.localizedAppString(key.expired ? "Expired" : "Valid")
+    @ViewBuilder private var keys: some View {
+        let all = coreEngine.cards
+        if all.isEmpty {
+            KeyDropArea(coreEngine: coreEngine).padding(6)
+        } else {
+            VStack(spacing: 0) {
+                ForEach(all.prefix(Self.keyLimit)) { card in
+                    Button {
+                        coreEngine.pendingKeySelection = card.key.fullPath
+                        open(.keys)
+                    } label: {
+                        KeyRow(card: card)
+                    }
+                    .buttonStyle(RowButtonStyle())
+                }
+                if all.count > Self.keyLimit {
+                    Button { open(.keys) } label: {
+                        Text("All keys: \(String(all.count))")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .frame(height: 26)
+                    }
+                    .buttonStyle(RowButtonStyle())
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var signatures: some View {
+        let records = coreEngine.signatures.records
+        if !records.isEmpty {
+            Hairline()
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Recent signatures")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.top, 6)
+                    .padding(.bottom, 2)
+                ForEach(records.prefix(Self.signatureLimit)) { record in
+                    Button { open(.activity) } label: {
+                        SignatureRow(record: record, card: coreEngine.cardsById[record.card]).padding(.vertical, 5)
+                    }
+                    .buttonStyle(RowButtonStyle())
+                }
+            }
+            .padding(6)
+        }
+    }
+
+    private func add() async {
+        let urls = await KeyPicker.pick()
+        guard !urls.isEmpty else { return }
+        coreEngine.pendingKeyMessage = await coreEngine.addKeys(urls).message(locale: locale)
+        open(.keys)
+    }
+
+    /// An app without a Dock icon is not raised by `openWindow` alone, hence the `activate`.
+    private func open(_ section: MainWindowSection) {
+        coreEngine.pendingSection = section
+        NSApp.activate(ignoringOtherApps: true)
+        openWindow(id: MainWindow.id)
     }
 }

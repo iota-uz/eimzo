@@ -6,12 +6,20 @@
 //! installations share a private key -- a deliberate choice, recorded in
 //! the spec's deviations table.
 
-use rcgen::{CertificateParams, DistinguishedName, DnType, KeyPair, SanType};
+use rcgen::{CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, KeyPair, SanType};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use x509_cert::der::DecodePem;
 use zeroize::Zeroizing;
 
-/// Ten years, as the spec asks.
-const VALIDITY_DAYS: i64 = 3650;
+/// Apple refuses any TLS server certificate valid for more than 825 days, or without the
+/// `serverAuth` extended key usage, even one the person has explicitly trusted (Apple support
+/// article HT210176). Safari and everything else built on the system verifier follow that rule.
+const VALIDITY_DAYS: i64 = 820;
+const MAX_ACCEPTED_VALIDITY_DAYS: u64 = 825;
+/// Replaced this long before it runs out, so the person is asked to trust the new one while the
+/// app is starting rather than in the middle of signing something.
+const RENEW_BEFORE_DAYS: u64 = 30;
 // Only the label a person inspecting the certificate sees; `load_or_generate` never
 // re-checks an already-stored pair against this constant (see its own doc comment), so
 // changing it does not invalidate, and is not read by, any certificate this crate
@@ -70,6 +78,9 @@ fn lock_path(dir: &Path) -> PathBuf {
 pub fn load_or_generate(dir: &Path) -> Result<TlsMaterial, TlsError> {
     if let Some(material) = read_pair(dir) {
         match validate(&material) {
+            Ok(()) if needs_renewal(&material.cert_pem, SystemTime::now()) => {
+                tracing::debug!("stored TLS certificate is near expiry or not acceptable to macOS; regenerating");
+            }
             Ok(()) => return Ok(material),
             Err(error) => {
                 tracing::debug!(%error, "stored TLS material failed to validate; regenerating");
@@ -79,6 +90,19 @@ pub fn load_or_generate(dir: &Path) -> Result<TlsMaterial, TlsError> {
     let material = generate(dir)?;
     validate(&material)?;
     Ok(material)
+}
+
+/// True for a certificate about to expire, and for one an earlier version issued for longer than
+/// macOS accepts. One that cannot be read is replaced too.
+fn needs_renewal(cert_pem: &str, now: SystemTime) -> bool {
+    const DAY: u64 = 24 * 60 * 60;
+    let Ok(cert) = x509_cert::Certificate::from_pem(cert_pem) else { return true };
+    let validity = &cert.tbs_certificate.validity;
+    let from = validity.not_before.to_unix_duration();
+    let to = validity.not_after.to_unix_duration();
+    let now = now.duration_since(UNIX_EPOCH).unwrap_or(Duration::ZERO);
+    to.saturating_sub(from) > Duration::from_secs(MAX_ACCEPTED_VALIDITY_DAYS * DAY)
+        || to < now + Duration::from_secs(RENEW_BEFORE_DAYS * DAY)
 }
 
 /// Reads both files, treating either missing or empty as "not there" --
@@ -156,6 +180,7 @@ fn generate_locked(dir: &Path) -> Result<TlsMaterial, TlsError> {
         SanType::IpAddress(std::net::IpAddr::from([127, 0, 0, 1])),
         SanType::DnsName("localhost".try_into().map_err(|_| TlsError::Generate)?),
     ];
+    params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
     params.not_before = time::OffsetDateTime::now_utc();
     params.not_after = params.not_before + time::Duration::days(VALIDITY_DAYS);
 
@@ -269,4 +294,41 @@ pub async fn probe_trust(port: u16) -> bool {
         Err(_) => return false,
     };
     client.get(format!("https://127.0.0.1:{port}/")).send().await.is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pem(days: i64) -> String {
+        let mut params = CertificateParams::default();
+        params.not_before = time::OffsetDateTime::now_utc();
+        params.not_after = params.not_before + time::Duration::days(days);
+        params.self_signed(&KeyPair::generate().unwrap()).unwrap().pem()
+    }
+
+    #[test]
+    fn renews_only_when_needed() {
+        let now = SystemTime::now();
+        assert!(!needs_renewal(&pem(VALIDITY_DAYS), now));
+        assert!(needs_renewal(&pem(3650), now), "issued for longer than macOS accepts");
+        assert!(needs_renewal(&pem(10), now), "about to expire");
+        assert!(needs_renewal("garbage", now));
+    }
+
+    #[test]
+    fn a_fresh_pair_is_kept_and_an_old_style_one_replaced() {
+        let dir = std::env::temp_dir().join(format!("openimzo-tls-test-{}", std::process::id()));
+        let first = load_or_generate(&dir).unwrap();
+        assert_eq!(first.cert_pem, load_or_generate(&dir).unwrap().cert_pem);
+        std::fs::write(cert_path(&dir), {
+            let mut params = CertificateParams::default();
+            params.not_after = params.not_before + time::Duration::days(3650);
+            params.self_signed(&KeyPair::from_pem(&first.key_pem).unwrap()).unwrap().pem()
+        })
+        .unwrap();
+        let renewed = load_or_generate(&dir).unwrap();
+        assert!(!needs_renewal(&renewed.cert_pem, SystemTime::now()));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

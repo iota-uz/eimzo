@@ -6,29 +6,21 @@ private struct SiteRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(site.origin)
-                    .font(.headline)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: site.origin)
+                    .font(.system(size: 13, weight: .medium))
                     .textSelection(.enabled)
                 HStack(spacing: 8) {
-                    if site.registered {
-                        Label("Verified", systemImage: "checkmark.seal.fill")
-                            .foregroundStyle(.green)
-                    }
-                    if site.allowedAlways {
-                        Label("Always Allowed", systemImage: "hand.thumbsup.fill")
-                            .foregroundStyle(.blue)
-                    }
+                    if site.registered { Text("Verified") }
+                    if site.allowedAlways { Text("Always Allowed") }
                 }
-                .font(.caption)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
             }
-
             Spacer(minLength: 8)
-
             Button("Revoke", role: .destructive, action: onRevoke)
-                .buttonStyle(.bordered)
+                .buttonStyle(.plate)
         }
-        .padding(.vertical, 4)
     }
 }
 
@@ -41,28 +33,18 @@ struct SitesView: View {
     var body: some View {
         Group {
             if coreEngine.sites.isEmpty {
-                ContentUnavailableView(
-                    "No Sites Yet",
-                    systemImage: "globe",
-                    description: Text("Sites that verify an API key or that you've allowed will appear here.")
-                )
+                EmptyNote(title: "No Sites Yet", detail: "Sites that verify an API key or that you've allowed will appear here.")
             } else {
-                List(coreEngine.sites, id: \.origin) { site in
-                    SiteRow(site: site) {
-                        Task { await coreEngine.forgetSite(site.origin) }
+                RuledList {
+                    ForEach(coreEngine.sites, id: \.origin) { site in
+                        SiteRow(site: site) {
+                            Task { await coreEngine.forgetSite(site.origin) }
+                        }
+                        .ruled()
                     }
                 }
-            }
-        }
-        // No `.navigationTitle` here: `MainWindow` sets the window's title bar itself, for all
-        // five sections in one place — see its own doc comment for why.
-        .toolbar {
-            ToolbarItem {
-                Button {
-                    Task { await coreEngine.refreshSites() }
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
+                .padding(.horizontal, 24)
+                .padding(.top, 8)
             }
         }
         .task { await coreEngine.refreshSites() }

@@ -1,3 +1,4 @@
+import LocalAuthentication
 import SwiftUI
 
 /// Asks for the password that opens a key. The most common of the five requests, and the one
@@ -10,53 +11,38 @@ import SwiftUI
 /// it.
 struct PasswordPanelView: View {
     let request: PasswordRequest
+    /// `nil` when the request is not about a key in the list, such as choosing a new password.
+    let card: KeyCardModel?
     let deadline: Date
+    let offer: SavedPasswordStore.Offer
+    let touchID: LAContext
     let onSubmit: (PasswordAnswer) -> Void
     let onCancel: () -> Void
 
     @State private var password = ""
     @State private var remember = false
-    @FocusState private var passwordFocused: Bool
-    @AppStorage(UserSettings.touchIDUnlockKey) private var touchIDUnlock = false
-    @State private var saveForTouchID = false
-    @State private var hasSaved = false
     @State private var isAuthenticating = false
-    @State private var isSaving = false
+    @State private var hasAskedForFinger = false
     @Environment(\.locale) private var locale
-
-    /// Touch ID is offered only for a prompt that opens a key file (`request.key`), only when the
-    /// core says a saved password is acceptable for this call (`allowSaved` — false for
-    /// `verify_password`, which by contract always asks), and only when the person switched it on
-    /// and this Mac actually has enrolled biometry.
-    ///
-    /// Deliberately `allowSaved`, not `allowRemember`: the latter is also false whenever the
-    /// six-hour in-memory cache is switched off, which would silently disable this feature for
-    /// exactly the people who most want it.
-    private var mayUseTouchID: Bool {
-        touchIDUnlock && request.allowSaved && request.key != nil && SavedPasswordStore.isBiometryAvailable()
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            RequestPanelHeader(
-                symbolName: "lock.shield",
-                subtitle: "Password requested by",
-                origin: request.origin,
-                deadline: deadline
-            )
+            RequestPanelHeader(subtitle: "Request from website", origin: request.origin, deadline: deadline)
 
-            VStack(alignment: .leading, spacing: 8) {
+            if let card {
+                KeyCard(card: card, size: .prompt)
+            } else {
                 Text(request.subject)
-                    .font(.callout)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                     .truncationMode(.middle)
+            }
 
-                SecureField("Password", text: $password)
-                    .textFieldStyle(.roundedBorder)
-                    .focused($passwordFocused)
-                    .privacySensitive()
-                    .onSubmit(submit)
+            VStack(alignment: .leading, spacing: 10) {
+                PasswordField(
+                    title: "Key password", text: $password, focusesWithWindow: true,
+                    refusals: request.error == nil ? 0 : 1, onSubmit: submit
+                )
 
                 // `request.error` is treated as a boolean, not displayed — per task 6's
                 // controller addendum, this is the one core-sourced string that reaches a
@@ -66,103 +52,68 @@ struct PasswordPanelView: View {
                 // "the previous attempt was rejected"; the message shown is this app's own,
                 // translated the same way as everything else in this panel, not the core's.
                 if request.error != nil {
-                    Label("The password was incorrect, or the key file is corrupted.", systemImage: "exclamationmark.triangle.fill")
-                        .font(.callout)
-                        .foregroundStyle(.red)
+                    Text("The password was incorrect, or the key file is corrupted.")
+                        .foregroundStyle(Theme.danger)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
-                if mayUseTouchID, hasSaved {
-                    Button {
-                        unlockWithTouchID()
-                    } label: {
-                        Label("Use Touch ID", systemImage: "touchid")
-                    }
-                    .disabled(isAuthenticating)
+                if offer == .use {
+                    Button(action: unlockWithTouchID) { Label("Use Touch ID", systemImage: "touchid") }
+                        .buttonStyle(.plate)
+                        .disabled(isAuthenticating)
                 }
 
                 if request.allowRemember {
                     Toggle("Remember for 6 hours", isOn: $remember)
-                        .toggleStyle(.checkbox)
+                        .toggleStyle(PlateToggleStyle())
                 }
-                // Offered only when there is nothing saved yet: with a password already on file,
-                // the useful control is Touch ID above, not a second way to store the same thing.
-                // `request.error == nil` restricts saving to a FIRST attempt, and that is what
-                // makes the compensating `forget()` in `.task` above sufficient. The core retries
-                // at most three times and shows no panel after the last failure
-                // (`keystore.rs`'s `for _ in 0..3`, falling through to `PasswordEnterCanceled`),
-                // so a password saved on the final attempt would have nothing left to clean it
-                // up. Only attempt 1 can save, and any failure of attempt 1 is always followed by
-                // another panel that deletes it.
-                if mayUseTouchID, !hasSaved, request.error == nil {
-                    Toggle("Save for Touch ID", isOn: $saveForTouchID)
-                        .toggleStyle(.checkbox)
+                if offer == .save {
+                    Label("Next time, a fingerprint is enough", systemImage: "touchid")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
                 }
             }
 
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { onCancel() }
+            HStack(spacing: 8) {
+                Button(role: .cancel) { onCancel() } label: { KeyHintLabel(title: "Cancel", hint: "esc") }
+                    .buttonStyle(.largePlate)
                     .keyboardShortcut(.cancelAction)
-                Button("OK", action: submit)
+                Button(action: submit) { KeyHintLabel(title: "Confirm", hint: "⏎") }
+                    .buttonStyle(.largePrimaryPlate)
                     .keyboardShortcut(.defaultAction)
                     // Matches the original: an empty password does nothing rather than being
                     // treated as an answer, so there is nothing to submit yet.
-                    .disabled(password.isEmpty || isSaving)
+                    .disabled(password.isEmpty)
             }
         }
-        .padding(20)
-        .frame(width: 380)
-        // Set focus when the window actually becomes key, not on a timing guess — see
-        // `WindowKeyObserver`. This exact bug (keystrokes not reaching the field) was found
-        // twice already with the runloop-hop version this replaced.
-        .background(WindowKeyObserver { passwordFocused = true })
-        .task {
-            // A retry means the previous attempt was rejected. If that password came from the
-            // Keychain it is now known to be wrong, so it goes — otherwise Touch ID would keep
-            // confidently offering a password that cannot open this file, and the person would
-            // have no way to get past it but to turn the feature off.
-            if touchIDUnlock, request.error != nil, let key = request.key {
-                SavedPasswordStore.forget(path: key.path, alias: key.alias)
-            }
-            guard mayUseTouchID, let key = request.key else { return }
-            hasSaved = SavedPasswordStore.hasSavedPassword(path: key.path, alias: key.alias)
-        }
+        .requestPanel()
+        .background(WindowKeyObserver {
+            // Once: the system's prompt gives the keyboard back when it closes, and a person who
+            // dismissed it wants to type.
+            guard offer == .use, request.error == nil, !hasAskedForFinger else { return }
+            hasAskedForFinger = true
+            unlockWithTouchID()
+        })
     }
 
     private func submit() {
         guard !password.isEmpty else { return }
-        let answer = PasswordAnswer(password: password, remember: remember)
-        guard saveForTouchID, let key = request.key else {
-            onSubmit(answer)
-            return
+        if offer == .save, let key = request.key {
+            _ = SavedPasswordStore.save(password: password, path: key.path, alias: key.alias)
         }
-        // Awaited before answering, not fire-and-forget: the compensating `forget()` in the next
-        // panel's `.task` can only undo a save that has already landed. Answering first would
-        // race a local Keychain write against the core's wrong-password round trip, and on the
-        // losing side the bad password would survive the very cleanup meant to remove it.
-        let password = password
-        isSaving = true
-        Task {
-            _ = await SavedPasswordStore.save(password: password, path: key.path, alias: key.alias)
-            isSaving = false
-            onSubmit(answer)
-        }
+        onSubmit(PasswordAnswer(password: password, remember: remember))
     }
 
-    /// Fills the field from the Keychain after a fingerprint, then answers with it.
-    ///
-    /// Deliberately still an explicit answer rather than an automatic one: the panel has already
-    /// named the site that asked, and a person pressing this button is consenting to this
-    /// request, not to every future one. Nothing here bypasses the panel.
+    /// A fingerprint in place of typing. It is an answer to this request and no other: the panel
+    /// has named the site, and the system's prompt names it again.
     private func unlockWithTouchID() {
-        guard let key = request.key else { return }
+        guard let key = request.key, !isAuthenticating else { return }
         isAuthenticating = true
         Task {
-            let reason = locale.localizedAppString("Unlock the password for this key")
-            let saved = await SavedPasswordStore.load(path: key.path, alias: key.alias, reason: reason)
+            let reason = locale.localizedAppString("use your key on %@", request.origin)
+            let saved = await SavedPasswordStore.load(path: key.path, alias: key.alias, reason: reason, context: touchID)
             isAuthenticating = false
-            guard let saved else { return }
-            onSubmit(PasswordAnswer(password: saved, remember: remember))
+            if let saved { onSubmit(PasswordAnswer(password: saved, remember: remember)) }
         }
     }
 }

@@ -178,7 +178,9 @@ extension ActivityEntry: Codable {
             at: try container.decode(String.self, forKey: .at),
             origin: try container.decode(String.self, forKey: .origin),
             function: try container.decode(String.self, forKey: .function),
-            outcome: try container.decode(String.self, forKey: .outcome)
+            outcome: try container.decode(String.self, forKey: .outcome),
+            // Deliberately not written to the log: an alias is a name and a PINFL.
+            key: nil
         )
     }
 

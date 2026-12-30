@@ -46,11 +46,11 @@ ln -s /Applications "$STAGE/Applications"
 # icons land, and the drag instruction in all three languages the app speaks.
 # `brand/dmg-background.tiff` carries a 1x and a 2x representation in one file,
 # which is the only way the Finder draws it sharp on a Retina display -- see
-# scripts/make-dmg-background.swift, which draws it. A leading dot keeps the
+# scripts/make-brand.sh, which draws it. A leading dot keeps the
 # folder out of the window it is decorating.
 BACKGROUND="brand/dmg-background.tiff"
 if [ ! -f "$BACKGROUND" ]; then
-  echo "refusing: $BACKGROUND is missing; run scripts/make-dmg-background.swift" >&2
+  echo "refusing: $BACKGROUND is missing; run scripts/make-brand.sh" >&2
   exit 1
 fi
 mkdir -p "$STAGE/.background"

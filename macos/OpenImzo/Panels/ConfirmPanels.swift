@@ -14,31 +14,31 @@ struct LegacyAlgorithmPanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             RequestPanelHeader(
-                symbolName: "exclamationmark.shield",
                 subtitle: "Legacy signing algorithm requested by",
                 origin: origin,
                 deadline: deadline
             )
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("Requested: \(requested)").font(.callout)
-                Text("Suggested: \(suggested)").font(.callout)
+                Text("Requested: \(requested)")
+                Text("Suggested: \(suggested)")
             }
 
             Text("Using the suggested algorithm is the modern, recommended choice.")
-                .font(.caption)
+                .font(.system(size: 12))
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
-            HStack {
-                Spacer()
-                Button("Keep Requested", role: .cancel) { onAnswer(false) }
-                    .keyboardShortcut(.cancelAction)
-                Button("Use Suggested") { onAnswer(true) }
+            VStack(spacing: 8) {
+                Button { onAnswer(true) } label: { KeyHintLabel(title: "Use Suggested", hint: "⏎") }
+                    .buttonStyle(.largePrimaryPlate)
                     .keyboardShortcut(.defaultAction)
+                Button(role: .cancel) { onAnswer(false) } label: { KeyHintLabel(title: "Keep Requested", hint: "esc") }
+                    .buttonStyle(.largePlate)
+                    .keyboardShortcut(.cancelAction)
             }
         }
-        .padding(20)
-        .frame(width: 380)
+        .requestPanel(width: 380)
     }
 }
 
@@ -53,24 +53,23 @@ struct RandseedPanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             RequestPanelHeader(
-                symbolName: "shuffle",
                 subtitle: "Random seed requested by",
                 origin: origin,
                 deadline: deadline
             )
 
             Text("This site wants to contribute randomness to key generation on this computer.")
-                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
 
-            HStack {
-                Spacer()
-                Button("Deny", role: .cancel) { onAnswer(false) }
+            HStack(spacing: 8) {
+                Button(role: .cancel) { onAnswer(false) } label: { KeyHintLabel(title: "Deny", hint: "esc") }
+                    .buttonStyle(.largePlate)
                     .keyboardShortcut(.cancelAction)
-                Button("Allow") { onAnswer(true) }
+                Button { onAnswer(true) } label: { KeyHintLabel(title: "Allow", hint: "⏎") }
+                    .buttonStyle(.largePrimaryPlate)
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(20)
-        .frame(width: 380)
+        .requestPanel(width: 380)
     }
 }

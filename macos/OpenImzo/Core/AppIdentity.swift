@@ -37,8 +37,11 @@ enum AppIdentity {
     /// The newest published, non-draft, non-prerelease release. GitHub's own
     /// `/releases/latest` already excludes the other two, so nothing here has
     /// to filter them out and get that filter wrong.
-    static let latestReleaseEndpoint =
-        URL(string: "https://api.github.com/repos/\(repositoryOwner)/\(repositoryName)/releases/latest")
+    ///
+    /// `nil` in this fork: the repository above publishes the original app, and its releases would
+    /// be offered as updates to ours. Set it to our own releases once there are any; the checks
+    /// and their section in Settings come back with it.
+    static let latestReleaseEndpoint: URL? = nil
 
     /// What the repository looks like written down, for a link's own text.
     static let repositoryLabel = "github.com/\(repositoryOwner)/\(repositoryName)"

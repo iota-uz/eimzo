@@ -78,15 +78,22 @@ final class RequestPanelController<Answer>: NSObject, NSWindowDelegate, Cancella
 
         let panel = NSPanel(
             contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.titled, .closable, .utilityWindow],
+            styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         panel.level = .floating
+        panel.animationBehavior = .alertPanel
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.titleVisibility = .hidden
+        panel.titlebarAppearsTransparent = true
+        // Escape and Cancel close it; the traffic lights would only be decoration.
+        panel.standardWindowButton(.closeButton)?.isHidden = true
+        panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
+        panel.standardWindowButton(.zoomButton)?.isHidden = true
+        panel.isMovableByWindowBackground = true
         panel.contentView = hostingView
         window = panel
         box.window = panel
@@ -158,7 +165,7 @@ struct WindowKeyObserver: NSViewRepresentable {
         /// leave something rescheduling itself forever.
         private static let maxAttempts = 60
 
-        private let logger = Logger(subsystem: "io.github.ganiyevuz.openimzo", category: "ui")
+        private let logger = Logger(subsystem: "uz.iota.openimzo", category: "ui")
         private let onBecomeKey: () -> Void
         private var token: NSObjectProtocol?
         private var attempts = 0
@@ -214,61 +221,80 @@ struct WindowKeyObserver: NSViewRepresentable {
     }
 }
 
-/// A `mm:ss`-style countdown to `deadline`, ticking once a second. Purely a display: the actual
-/// timeout is enforced by the core (`openimzo_rpc::ui::UiBroker`), which calls
-/// `UiDelegate.cancel(requestId:)` when it passes — this label only shows how much time is left
-/// before that happens.
+/// How long is left before the core gives up on this request (`UiDelegate.cancel(requestId:)`).
+/// Purely a display; the timeout itself is enforced by the core.
 struct CountdownLabel: View {
     let deadline: Date
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let remaining = max(0, Int(deadline.timeIntervalSince(context.date).rounded(.up)))
-            Text(String(format: "0:%02d", remaining))
-                .font(.callout.monospacedDigit())
-                .foregroundStyle(remaining <= 10 ? Color.red : Color.secondary)
-                // `String(remaining)`, not a bare `\(remaining)`: an `Int` interpolated straight
-                // into a `LocalizedStringKey` picks its own format specifier, which is a needless
-                // way to get the string catalogue's key wrong; a `String` argument always
-                // produces a plain `%@`.
+            Text(verbatim: String(format: "0:%02d", remaining))
+                .font(.system(size: 12).monospacedDigit())
+                .foregroundStyle(remaining <= 10 ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(.tertiary))
+                // `String(remaining)`, not a bare `\(remaining)`: a `String` argument always
+                // produces a plain `%@` in the catalogue key.
                 .accessibilityLabel(Text("\(String(remaining)) seconds remaining"))
         }
     }
 }
 
-/// The header every panel opens with: an icon, a description of what's being asked, the
-/// requesting website's origin, and the countdown. The origin is the one field that lets a
-/// person tell a real request from a malicious one, so it is always the largest, most prominent
-/// text in the header — never truncated to the point of being unreadable, and selectable so it
-/// can be copied out and checked.
+/// The header every panel opens with: what is being asked, and by whom. The origin is the one
+/// field that lets a person tell a real request from a malicious one, so it is always the largest
+/// text on the panel, and selectable so it can be copied out and checked.
 struct RequestPanelHeader: View {
-    let symbolName: String
-    /// `LocalizedStringKey`, not `String`: every one of the five panels passes a literal here
-    /// ("Password requested by", "Permission requested by", ...) meant to be translated — a
-    /// `String` field feeding `Text(subtitle)` would render it verbatim instead, in whatever
-    /// language it happened to be written in, no matter what the string catalogue says.
+    /// `LocalizedStringKey`, not `String`, so it is looked up in the string catalogue.
     let subtitle: LocalizedStringKey
     let origin: String
     let deadline: Date
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbolName)
-                .font(.system(size: 26))
-                .foregroundStyle(.secondary)
-                .frame(width: 30)
-            VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline) {
                 Text(subtitle)
-                    .font(.subheadline)
+                    .font(.system(size: 13))
                     .foregroundStyle(.secondary)
-                Text(origin)
-                    .font(.headline)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
+                Spacer(minLength: 8)
+                CountdownLabel(deadline: deadline)
             }
-            Spacer(minLength: 8)
-            CountdownLabel(deadline: deadline)
+            Text(verbatim: origin)
+                .font(.system(size: 21, weight: .semibold))
+                .tracking(-0.3)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .textSelection(.enabled)
         }
     }
+}
+
+/// A button's title with the key that presses it.
+struct KeyHintLabel: View {
+    let title: LocalizedStringKey
+    let hint: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+            Text(verbatim: hint).font(.system(size: 11)).opacity(0.5).accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private struct RequestPanelFrame: ViewModifier {
+    let width: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .font(.system(size: 13))
+            .padding(.horizontal, 22)
+            .padding(.top, -6)
+            .padding(.bottom, 22)
+            .frame(width: width)
+            .background(Theme.canvas.ignoresSafeArea())
+    }
+}
+
+extension View {
+    func requestPanel(width: CGFloat = 360) -> some View { modifier(RequestPanelFrame(width: width)) }
 }

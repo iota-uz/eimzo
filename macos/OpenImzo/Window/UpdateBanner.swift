@@ -12,40 +12,27 @@ struct UpdateBanner: View {
     let onSkip: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "arrow.down.circle.fill")
-                .font(.title3)
-                .foregroundStyle(Color.accentColor)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 1) {
-                // `String(version)`, not a bare interpolation: `LocalizedStringKey` interpolation
-                // needs a `String` argument to reliably produce a `%@` catalogue placeholder,
-                // the same reason `PortStatusRow` spells out `String(port)`.
-                Text("Version \(String(version)) is available")
-                    .font(.callout.weight(.semibold))
-                Text("Opens the release page in your browser. Nothing is installed automatically.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    // `String(version)`: interpolation needs a `String` argument to reliably
+                    // produce a `%@` catalogue placeholder.
+                    Text("Version \(String(version)) is available")
+                        .font(.system(size: 13, weight: .medium))
+                    Text("Opens the release page in your browser. Nothing is installed automatically.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Button("Skip This Version", action: onSkip)
+                Link("Download", destination: page)
+                    .buttonStyle(.primaryPlate)
             }
-
-            Spacer(minLength: 8)
-
-            Button("Skip This Version", action: onSkip)
-                .buttonStyle(.link)
-            Link("Download", destination: page)
-                .buttonStyle(.borderedProminent)
+            .buttonStyle(.plate)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 11)
+            Hairline()
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.thinMaterial)
-        .overlay(alignment: .bottom) {
-            // A hairline rather than a border all the way round: this sits directly above the
-            // detail view, and the only edge that needs separating is the one they share.
-            Rectangle()
-                .fill(Color.primary.opacity(0.12))
-                .frame(height: 1)
-        }
+        .background(Theme.sunken)
     }
 }

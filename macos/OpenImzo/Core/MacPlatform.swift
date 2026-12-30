@@ -21,15 +21,22 @@ final class MacPlatform: Platform {
         AppDirectories.logsDirectory().path
     }
 
-    /// `/Volumes`, plus whatever folders the person has added via
-    /// `UserSettings.extraKeyFolders` — empty until a folder-management
-    /// screen exists to populate it, which turns this into exactly
-    /// `["/Volumes"]`, matching the brief. The core treats this method's
+    /// `/Volumes`, the app's own `KeyLibrary`, and whatever folders the
+    /// person has added via `UserSettings.extraKeyFolders`. The core treats this method's
     /// first entry as the volumes root and every further one as an extra
     /// folder (`build_discovery` in `crates/openimzo-ffi/src/engine.rs`), so
     /// `/Volumes` must stay first.
     func volumesRoots() -> [String] {
-        ["/Volumes"] + UserSettings.extraKeyFolders
+        [Self.volumesRoot, KeyLibrary.directory.path] + UserSettings.extraKeyFolders
+    }
+
+    /// Debug builds can look somewhere else, so trying the app out never lists the real keys of
+    /// whoever is developing it.
+    private static var volumesRoot: String {
+        #if DEBUG
+            if let override = ProcessInfo.processInfo.environment["OPENIMZO_VOLUMES"] { return override }
+        #endif
+        return "/Volumes"
     }
 
     /// True if either independent signal says the original still holds the

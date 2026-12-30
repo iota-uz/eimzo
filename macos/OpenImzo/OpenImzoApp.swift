@@ -16,11 +16,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// this delegate callback does; `FirstRunFlow` builds its own window directly, the same way
     /// `MacUiDelegate`'s request panels do, rather than needing a `Scene` of its own.
     func applicationDidFinishLaunching(_ notification: Notification) {
+        guard !AppRelocator.offerMoveIfNeeded(locale: coreEngine.appLanguage.locale) else { return }
         FirstRunFlow.presentIfNeeded(coreEngine: coreEngine)
         // Detached from launch rather than awaited: a slow or unreachable GitHub must not hold
         // up the app starting, and nothing on screen is waiting for the answer.
         Task { await updateChecker.checkAutomaticallyIfDue() }
     }
+
+    /// A key file opened from the Finder: double-clicked, "Open With", or dropped on the app's icon.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        Task {
+            coreEngine.pendingKeyMessage = await coreEngine.addKeys(urls).message(locale: coreEngine.appLanguage.locale)
+            NSApp.activate(ignoringOtherApps: true)
+            openMainWindow?()
+        }
+    }
+
+    /// Set by the menu bar label, the one view that exists for the app's whole life and so the
+    /// only dependable holder of `openWindow`.
+    var openMainWindow: (() -> Void)?
 
     /// Quit must not kill the process out from under an open panel (controller addendum #3):
     /// `.terminateLater` holds termination open while `CoreEngine.prepareForQuit()` takes down
@@ -55,13 +69,14 @@ struct OpenImzoApp: App {
         let locale = appDelegate.coreEngine.appLanguage.locale
 
         MenuBarExtra {
-            MenuBarContent(coreEngine: appDelegate.coreEngine, updateChecker: appDelegate.updateChecker)
+            MenuBarContent(coreEngine: appDelegate.coreEngine)
                 .environment(\.locale, locale)
         } label: {
             MenuBarIcon(coreEngine: appDelegate.coreEngine)
+                .background(OpenWindowBridge(appDelegate: appDelegate))
                 .environment(\.locale, locale)
         }
-        .menuBarExtraStyle(.menu)
+        .menuBarExtraStyle(.window)
 
         // `AppIdentity.productName`, not a literal: this is a `String` value, not a string
         // literal, so it picks `Window`'s verbatim initializer — correct, since a product name
@@ -71,6 +86,16 @@ struct OpenImzoApp: App {
             MainWindow(coreEngine: appDelegate.coreEngine, updateChecker: appDelegate.updateChecker)
                 .environment(\.locale, locale)
         }
-        .defaultSize(width: 900, height: 560)
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 920, height: 640)
+    }
+}
+
+private struct OpenWindowBridge: View {
+    let appDelegate: AppDelegate
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Color.clear.onAppear { appDelegate.openMainWindow = { openWindow(id: MainWindow.id) } }
     }
 }

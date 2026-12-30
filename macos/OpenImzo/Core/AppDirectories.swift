@@ -19,7 +19,7 @@ enum AppDirectories {
     /// of that function only ever sees `folderName`.
     private static let legacyFolderName = "E-IMZO Renewed"
 
-    private static let logger = Logger(subsystem: "io.github.ganiyevuz.openimzo", category: "startup")
+    private static let logger = Logger(subsystem: "uz.iota.openimzo", category: "startup")
 
     /// `~/Library/Application Support/OpenImzo`. Creates it if absent — after first moving the
     /// old `E-IMZO Renewed` directory into place, if this is the first launch since the rename —

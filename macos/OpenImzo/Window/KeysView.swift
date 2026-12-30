@@ -16,20 +16,40 @@ enum SensitiveText {
     }
 }
 
-/// The eye beside a key: shows what this one row is hiding, without turning masking off
-/// everywhere. Reveal is per key and lives only in memory, so closing the window puts it back.
-private struct RevealButton: View {
-    let isHidden: Bool
-    let action: () -> Void
+/// A key file's alias is all lower case and its dates are machine-written. This is only about how
+/// they look: nothing here is ever compared, stored or sent back to the core.
+enum ReadableText {
+    private static let legalForms: Set<String> = ["mchj", "ooo", "xk", "aj", "ao", "yatt", "ip", "qk", "sp", "dk", "duk"]
 
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: isHidden ? "eye" : "eye.slash")
-        }
-        .buttonStyle(.borderless)
-        .foregroundStyle(.secondary)
-        .accessibilityLabel(isHidden ? "Show this key's details" : "Hide this key's details")
-        .help(isHidden ? "Show this key's details" : "Hide this key's details")
+    /// Capitals for text that has none. Anything already containing one is left as it was written.
+    static func name(_ value: String) -> String {
+        guard value == value.lowercased() else { return value }
+        return value.split(separator: " ", omittingEmptySubsequences: false).map { word in
+            let letters = word.filter(\.isLetter)
+            if legalForms.contains(String(letters)) { return word.uppercased() }
+            guard let first = word.firstIndex(where: \.isLetter) else { return String(word) }
+            return word[..<first] + word[first].uppercased() + word[word.index(after: first)...]
+        }.joined(separator: " ")
+    }
+
+    /// "2028.01.10 23:59:59" as "10 января 2028 г.". Anything else comes back unchanged.
+    static func date(_ value: String, locale: Locale) -> String {
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.dateFormat = "yyyy.MM.dd HH:mm:ss"
+        guard let date = parser.date(from: value) else { return value }
+        return date.formatted(Date.FormatStyle(date: .long, time: .omitted, locale: locale))
+    }
+}
+
+extension ReadableText {
+    /// The same date, short enough for the corner of a card.
+    static func shortDate(_ value: String, locale: Locale) -> String {
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.dateFormat = "yyyy.MM.dd HH:mm:ss"
+        guard let date = parser.date(from: value) else { return value }
+        return date.formatted(Date.FormatStyle(date: .numeric, time: .omitted, locale: locale))
     }
 }
 
@@ -43,6 +63,14 @@ enum KeyValidity {
     case valid(daysRemaining: Int64)
     case expiringSoon(daysRemaining: Int64)
     case expired
+
+    /// Expired or about to be. A key that is simply fine needs no badge.
+    var needsAttention: Bool {
+        switch self {
+        case .expired, .expiringSoon: true
+        case .valid, .unknown: false
+        }
+    }
 
     /// A month. Long enough that someone can still get a new key issued before the old one stops
     /// working, which is the only thing this warning is for.
@@ -61,23 +89,15 @@ enum KeyValidity {
     }
 }
 
-private struct ValidityBadge: View {
+struct ValidityBadge: View {
     let validity: KeyValidity
 
     var body: some View {
         switch validity {
-        case .unknown:
-            Label("Unknown", systemImage: "questionmark.circle")
-                .foregroundStyle(.secondary)
-        case .expired:
-            Label("Expired", systemImage: "xmark.seal.fill")
-                .foregroundStyle(.red)
-        case .expiringSoon:
-            Label("Expires soon", systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-        case .valid:
-            Label("Valid", systemImage: "checkmark.seal.fill")
-                .foregroundStyle(.green)
+        case .unknown: Text("Unknown").foregroundStyle(.secondary)
+        case .expired: Text("Expired").foregroundStyle(Theme.danger)
+        case .expiringSoon: Text("Expires soon").foregroundStyle(Theme.warning)
+        case .valid: Text("Valid").foregroundStyle(Theme.good)
         }
     }
 }
@@ -120,10 +140,12 @@ struct KeyPresentation {
     /// What to call this key. The alias names the person even when the certificate cannot be
     /// read, which is why a locked PFX is not anonymous; the file name is the last resort.
     func displayName(fallback: String) -> String {
-        if !identity.commonName.isEmpty { return identity.commonName }
-        if !identity.organisation.isEmpty { return identity.organisation }
+        if !identity.commonName.isEmpty { return ReadableText.name(identity.commonName) }
+        if !identity.organisation.isEmpty { return organisation }
         return fallback
     }
+
+    var organisation: String { ReadableText.name(identity.organisation) }
 
     /// The national identifier to show in the list, with the label the original uses for it.
     /// An organisation's key leads with the organisation's tax number; a person's with PINFL.
@@ -138,117 +160,37 @@ struct KeyPresentation {
     }
 }
 
-private struct KeyRow: View {
+/// Everything that can be done to a key, the same in the row's context menu and the detail panel.
+private struct KeyActions: View {
     let key: KeyEntry
-    var coreEngine: CoreEngine
+    let isLocked: Bool
+    /// The detail panel has the two everyday ones as buttons already.
+    var isInDetail = false
     @Binding var activeSheet: KeysView.ActiveSheet?
-    /// True when this row's name and identifier are dots right now.
-    let isHidden: Bool
-    let onToggleReveal: () -> Void
-    /// Whether masking is on at all. Without it the eye would sit on every row forever, offering
-    /// to reveal something already in plain sight.
-    let maskingEnabled: Bool
-
-    private var presentation: KeyPresentation {
-        KeyPresentation(key, unlocked: coreEngine.unlockedSummary(for: key))
-    }
+    let onRemove: () -> Void
 
     var body: some View {
-        let shown = presentation
-        // Hoisted out of the `Button(...)` below deliberately: `scripts/check-localization.py`
-        // scans a localizable initializer's whole first-argument span for string literals, so a
-        // `key.format == "PFX"` written inline there makes it hunt the catalogue for a
-        // translation of the word PFX. The check is a source-level heuristic and this is the
-        // shape that confuses it; keeping the comparison out of the argument is free.
         let isPfxKey = key.format == "PFX"
-        HStack(alignment: .top, spacing: 12) {
-            // The format, not a generic key icon: PFX and YKS behave differently — only a PFX can
-            // be unlocked, exported as a QR-key, or converted to YKS — so which one a row is is
-            // worth more than a picture of a key repeated down the column.
-            Text(verbatim: key.format)
-                .font(.caption2.monospaced().weight(.semibold))
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
-                .frame(width: 44, alignment: .leading)
-
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    if shown.isLocked {
-                        Image(systemName: "lock.fill")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                    }
-                    Text(verbatim: SensitiveText.render(shown.displayName(fallback: key.name), hidden: isHidden))
-                        .font(.headline)
-                    if maskingEnabled {
-                        RevealButton(isHidden: isHidden, action: onToggleReveal)
-                            .font(.caption)
-                    }
-                }
-                HStack(spacing: 8) {
-                    Text(shown.identity.isOrganisation ? "Organisation" : "Individual")
-                    if let identifier = shown.primaryIdentifier {
-                        Text(verbatim: "·")
-                        Text(identifier.label)
-                        Text(verbatim: SensitiveText.render(identifier.value, hidden: isHidden))
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                if shown.isLocked {
-                    // Per key, per session, and only on request — never scanned automatically —
-                    // matching the constraint `Engine.unlock_key` itself is built to (see its own
-                    // doc comment in `crates/openimzo-ffi/src/engine.rs`).
-                    Button("Unlock to read the certificate…") { activeSheet = .unlock(key) }
-                        .font(.caption)
-                        .buttonStyle(.link)
-                }
+        if !isInDetail {
+            Button("Change Password…") { activeSheet = .changePassword(key) }
+            Button("Reveal in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: key.fullPath)])
             }
-            .textSelection(.enabled)
-
-            Spacer(minLength: 8)
-
-            VStack(alignment: .trailing, spacing: 4) {
-                ValidityBadge(validity: shown.validity)
-                    .font(.caption)
-                switch shown.validity {
-                case let .valid(days), let .expiringSoon(days):
-                    // `String(days)`, not a bare interpolation: a `LocalizedStringKey` needs a
-                    // `String` argument to reliably produce a `%@` catalogue placeholder.
-                    Text(days == 0 ? "Expires today" : "\(String(days)) days left")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                case .expired, .unknown:
-                    if !shown.validTo.isEmpty {
-                        Text(verbatim: shown.validTo)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-
-            Menu {
-                Button("Change Password…") { activeSheet = .changePassword(key) }
-                Button(isPfxKey ? "Convert to YKS…" : "Convert to PFX…") { activeSheet = .convert(key) }
-                if isPfxKey {
-                    Button("Export QR-key…") { activeSheet = .exportQrKey(key) }
-                    if shown.isLocked {
-                        Button("Unlock…") { activeSheet = .unlock(key) }
-                    }
-                }
-                Divider()
-                Button("Reveal in Finder") {
-                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: key.fullPath)])
-                }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
+            Divider()
         }
-        .padding(.vertical, 4)
+        if isPfxKey {
+            if isLocked {
+                Button("Read Certificate…") { activeSheet = .unlock(key) }
+            }
+            Button("Export QR-key…") { activeSheet = .exportQrKey(key) }
+        }
+        Button(isPfxKey ? "Convert to YKS…" : "Convert to PFX…") { activeSheet = .convert(key) }
+        // Only for keys in the app's own folder. A key on a stick or in the person's own folder
+        // is theirs to manage.
+        if KeyLibrary.contains(path: key.fullPath) {
+            Divider()
+            Button("Move to Trash…", role: .destructive, action: onRemove)
+        }
     }
 }
 
@@ -265,38 +207,49 @@ private struct DetailRow: View {
     /// than what it says.
     var sensitive: Bool = false
     var isHidden: Bool = false
+    /// Offers to copy the value while the pointer is on the row.
+    var copies = true
+    @State private var isHovered = false
 
     var body: some View {
         if !value.isEmpty {
             LabeledContent {
-                VStack(alignment: .leading, spacing: 1) {
-                    // Two branches rather than one `Text` with a conditional modifier:
-                    // `.textSelection(_:)` is generic over the selectability type, so
-                    // `cond ? .disabled : .enabled` is two different types in one expression and
-                    // does not compile. Selection is off while masked so the real value cannot
-                    // be copied out of a row that is showing dots.
-                    if sensitive && isHidden {
-                        Text(verbatim: SensitiveText.mask)
-                            .textSelection(.disabled)
-                    } else {
-                        Text(verbatim: value)
-                            .textSelection(.enabled)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        // Two branches rather than one `Text` with a conditional modifier:
+                        // `.textSelection(_:)` is generic over the selectability type, so
+                        // `cond ? .disabled : .enabled` is two different types in one expression and
+                        // does not compile. Selection is off while masked so the real value cannot
+                        // be copied out of a row that is showing dots.
+                        if sensitive && isHidden {
+                            Text(verbatim: SensitiveText.mask)
+                                .textSelection(.disabled)
+                        } else {
+                            Text(verbatim: value)
+                                .textSelection(.enabled)
+                        }
+                        if let note, !note.isEmpty {
+                            Text(verbatim: note)
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
                     }
-                    if let note, !note.isEmpty {
-                        Text(verbatim: note)
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
+                    Spacer(minLength: 4)
+                    if copies, !(sensitive && isHidden) {
+                        CopyButton(label: label, value: value).opacity(isHovered ? 1 : 0)
                     }
                 }
             } label: {
                 Text(label)
             }
+            .contentShape(Rectangle())
+            .onHover { isHovered = $0 }
+            .animation(.easeOut(duration: 0.12), value: isHovered)
         }
     }
 }
 
-/// The trailing inspector: everything known about the selected key, grouped the way someone
-/// checking a certificate reads it — who, which numbers, how long, with what, from where.
+/// The selected key: its certificate, what can be done with it, and its fields.
 struct KeyDetailPanel: View {
     let key: KeyEntry
     var coreEngine: CoreEngine
@@ -308,112 +261,51 @@ struct KeyDetailPanel: View {
     /// without altering `key`'s path or alias below — the value itself is unused here beyond
     /// forcing the `.task(id:)` it is folded into to re-run.
     let savedPasswordRefresh: Int
+    let onRemove: () -> Void
 
+    @Environment(\.locale) private var locale
     @State private var hasSavedPassword = false
+    @State private var showingTechnical = false
 
     var body: some View {
         let shown = KeyPresentation(key, unlocked: coreEngine.unlockedSummary(for: key))
-        Form {
-            if maskingEnabled {
-                Section {
-                    HStack {
-                        Label(
-                            isHidden ? "Details are hidden" : "Details are showing",
-                            systemImage: isHidden ? "eye.slash" : "eye"
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        Spacer()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                KeyCard(card: coreEngine.card(for: key, isHidden: isHidden))
+
+                HStack(spacing: 8) {
+                    Button("Change Password…") { activeSheet = .changePassword(key) }
+                    Button("Reveal in Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: key.fullPath)])
+                    }
+                    if maskingEnabled {
                         Button(isHidden ? "Show" : "Hide", action: onToggleReveal)
+                            .help(isHidden ? "Show this key's details" : "Hide this key's details")
                     }
+                    Spacer(minLength: 0)
+                    Menu {
+                        KeyActions(
+                            key: key, isLocked: shown.isLocked, isInDetail: true,
+                            activeSheet: $activeSheet, onRemove: onRemove
+                        )
+                    } label: {
+                        Image(systemName: "ellipsis").accessibilityLabel("Actions")
+                    }
+                    .menuIndicator(.hidden)
+                    .menuStyle(.button)
+                    .fixedSize()
                 }
-            }
+                .buttonStyle(.plate)
+                .padding(.top, 14)
+                .padding(.bottom, 18)
 
-            Section("Identity") {
-                DetailRow(label: "Name", value: shown.identity.commonName, sensitive: true, isHidden: isHidden)
-                DetailRow(label: "Surname", value: shown.identity.surname, sensitive: true, isHidden: isHidden)
-                DetailRow(label: "Given name", value: shown.identity.givenName, sensitive: true, isHidden: isHidden)
-                DetailRow(label: "Organisation", value: shown.identity.organisation, sensitive: true, isHidden: isHidden)
-                // Position and country are not masked: a job title and a two-letter country
-                // identify nobody on their own, and leaving them visible keeps the panel
-                // readable enough to still be worth opening while masked.
-                DetailRow(label: "Position", value: shown.identity.position)
-                DetailRow(label: "Country", value: shown.identity.country)
+                facts(shown)
             }
-
-            Section("Identifiers") {
-                DetailRow(label: "PINFL", value: shown.identity.pinfl, note: "1.2.860.3.16.1.2", sensitive: true, isHidden: isHidden)
-                DetailRow(label: "Tax number (person)", value: shown.identity.tinIndividual, note: "UID", sensitive: true, isHidden: isHidden)
-                DetailRow(label: "Tax number (organisation)", value: shown.identity.tinOrganisation, note: "1.2.860.3.16.1.1", sensitive: true, isHidden: isHidden)
-                // Labelled apart from the certificate's serial number below on purpose: they are
-                // different numbers, and a DN attribute called SERIALNUMBER shown as "serial
-                // number" beside a certificate is exactly how they get confused.
-                DetailRow(label: "Subject serial", value: shown.identity.aliasSerialNumber, note: "SERIALNUMBER", sensitive: true, isHidden: isHidden)
-                DetailRow(label: "Certificate serial", value: shown.serialNumber, sensitive: true, isHidden: isHidden)
-            }
-
-            Section("Validity") {
-                DetailRow(label: "Valid from", value: shown.validFrom)
-                DetailRow(label: "Valid to", value: shown.validTo)
-                LabeledContent("Status") {
-                    HStack(spacing: 6) {
-                        ValidityBadge(validity: shown.validity)
-                        switch shown.validity {
-                        case let .valid(days), let .expiringSoon(days):
-                            Text(days == 0 ? "Expires today" : "\(String(days)) days left")
-                                .foregroundStyle(.secondary)
-                        case .expired, .unknown:
-                            EmptyView()
-                        }
-                    }
-                    .font(.callout)
-                }
-            }
-
-            Section("Cryptography") {
-                DetailRow(label: "Key algorithm", value: shown.publicKeyAlgName)
-                DetailRow(label: "Issuer", value: shown.issuerName)
-                // The whole subject DN, which contains the name and every identifier above.
-                // Masking the parts and leaving the string they came from in the clear would be
-                // a mask with a hole in it.
-                DetailRow(label: "Subject", value: shown.subjectName, sensitive: true, isHidden: isHidden)
-            }
-
-            Section("File") {
-                DetailRow(label: "Format", value: key.format)
-                // The file name of an Uzbek key file is the identifier with an extension on it,
-                // and the path contains the file name. Both are masked for that reason, not
-                // because a path is private in general.
-                DetailRow(label: "File name", value: key.name, sensitive: true, isHidden: isHidden)
-                DetailRow(label: "Disk", value: key.disk)
-                DetailRow(label: "Full path", value: key.fullPath, sensitive: true, isHidden: isHidden)
-            }
-
-            if hasSavedPassword {
-                Section {
-                    LabeledContent("Saved password") {
-                        Text("Kept behind Touch ID")
-                            .foregroundStyle(.secondary)
-                    }
-                    Button("Forget Saved Password") {
-                        SavedPasswordStore.forget(path: key.fullPath, alias: key.alias)
-                        hasSavedPassword = false
-                    }
-                }
-            }
-
-            if shown.isLocked {
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("This key's certificate cannot be read without its password. What is shown above comes from the file's own alias.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Button("Unlock…") { activeSheet = .unlock(key) }
-                    }
-                }
-            }
+            .labeledContentStyle(FactRowStyle())
+            .frame(maxWidth: 520)
+            .padding(24)
+            .frame(maxWidth: .infinity)
         }
-        .formStyle(.grouped)
         .task(id: "\(key.fullPath)\u{0}\(key.alias)\u{0}\(savedPasswordRefresh)") {
             // Re-read whenever the selected key changes, not just on first appearance: the panel
             // is reused across selections, so a stale value from the previously selected key
@@ -421,6 +313,70 @@ struct KeyDetailPanel: View {
             // when `savedPasswordRefresh` is bumped, since a password change forgets the saved
             // password without changing the path or alias this id is otherwise keyed on.
             hasSavedPassword = SavedPasswordStore.hasSavedPassword(path: key.fullPath, alias: key.alias)
+        }
+    }
+
+    @ViewBuilder private func facts(_ shown: KeyPresentation) -> some View {
+        DetailRow(label: "Owner", value: shown.displayName(fallback: key.name), sensitive: true, isHidden: isHidden)
+        DetailRow(label: "Organisation", value: shown.organisation, sensitive: true, isHidden: isHidden)
+        DetailRow(label: "Position", value: ReadableText.name(shown.identity.position))
+        DetailRow(label: "PINFL", value: shown.identity.pinfl, sensitive: true, isHidden: isHidden)
+        DetailRow(label: "Tax number (person)", value: shown.identity.tinIndividual, sensitive: true, isHidden: isHidden)
+        DetailRow(label: "Tax number (organisation)", value: shown.identity.tinOrganisation, sensitive: true, isHidden: isHidden)
+        LabeledContent("Status") { ValidityBadge(validity: shown.validity) }
+        DetailRow(label: "Valid from", value: ReadableText.date(shown.validFrom, locale: locale), copies: false)
+        DetailRow(label: "Valid to", value: ReadableText.date(shown.validTo, locale: locale), copies: false)
+        CardStyleEditor(alias: key.alias, styles: coreEngine.cardStyles)
+
+        if hasSavedPassword {
+            LabeledContent("Saved password") {
+                HStack {
+                    Text("Kept behind Touch ID")
+                    Spacer()
+                    Button("Forget Saved Password") {
+                        SavedPasswordStore.forget(path: key.fullPath, alias: key.alias)
+                        hasSavedPassword = false
+                    }
+                    .buttonStyle(.plate)
+                }
+            }
+        }
+
+        Button { showingTechnical.toggle() } label: {
+            HStack(spacing: 6) {
+                Text("Technical details")
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .rotationEffect(.degrees(showingTechnical ? 90 : 0))
+                    .accessibilityHidden(true)
+                Spacer()
+            }
+            .font(.system(size: 13))
+            .foregroundStyle(.secondary)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+
+        if showingTechnical {
+            DetailRow(label: "Certificate serial", value: shown.serialNumber, sensitive: true, isHidden: isHidden)
+            DetailRow(label: "Subject serial", value: shown.identity.aliasSerialNumber, note: "SERIALNUMBER", sensitive: true, isHidden: isHidden)
+            DetailRow(label: "Key algorithm", value: shown.publicKeyAlgName)
+            DetailRow(label: "Issuer", value: shown.issuerName)
+            // The whole subject DN, which contains the name and every identifier above. Masking
+            // the parts and leaving the string they came from in the clear would be a mask with
+            // a hole in it.
+            DetailRow(label: "Subject", value: shown.subjectName, sensitive: true, isHidden: isHidden)
+            DetailRow(label: "Format", value: key.format, copies: false)
+            // The file name of an Uzbek key file is the identifier with an extension on it, and
+            // the path contains the file name, so both are masked.
+            DetailRow(label: "File name", value: key.name, sensitive: true, isHidden: isHidden)
+            DetailRow(label: "Full path", value: key.fullPath, sensitive: true, isHidden: isHidden)
+            if shown.isLocked {
+                Button("Read Certificate…") { activeSheet = .unlock(key) }
+                    .buttonStyle(.plate)
+                    .padding(.top, 12)
+            }
         }
     }
 }
@@ -444,37 +400,39 @@ private struct PasswordPromptSheet: View {
     @State private var password = ""
     @State private var isWorking = false
     @State private var errorMessage: String?
+    @State private var refusals = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(title).font(.headline)
+            Text(title).font(.system(size: 15, weight: .semibold))
             Text(subject)
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
                 .truncationMode(.middle)
 
-            SecureField("Password", text: $password)
-                .textFieldStyle(.roundedBorder)
-                .privacySensitive()
+            PasswordField(title: "Password", text: $password, focusesWithWindow: true, refusals: refusals)
 
             if let errorMessage {
-                Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                Text(errorMessage)
                     .font(.callout)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Theme.danger)
             }
 
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
+                    .buttonStyle(.plate)
                     .keyboardShortcut(.cancelAction)
-                Button(confirmTitle, action: submit)
+                Button(action: submit) { BusyLabel(title: confirmTitle, isBusy: isWorking) }
+                    .buttonStyle(.primaryPlate)
                     .keyboardShortcut(.defaultAction)
                     .disabled(password.isEmpty || isWorking)
             }
         }
         .padding(20)
         .frame(width: 360)
+        .background(Theme.canvas)
         .disabled(isWorking)
     }
 
@@ -490,9 +448,11 @@ private struct PasswordPromptSheet: View {
             } catch let error as EngineError {
                 isWorking = false
                 errorMessage = error.userMessage(locale: locale)
+                refusals += 1
             } catch {
                 isWorking = false
                 errorMessage = error.localizedDescription
+                refusals += 1
             }
         }
     }
@@ -508,8 +468,10 @@ private struct ChangePasswordSheet: View {
     @State private var oldPassword = ""
     @State private var newPassword = ""
     @State private var confirmPassword = ""
+    @State private var showsNewPasswords = false
     @State private var isWorking = false
     @State private var errorMessage: String?
+    @State private var refusals = 0
 
     private var canSubmit: Bool {
         !oldPassword.isEmpty && !newPassword.isEmpty && newPassword == confirmPassword
@@ -517,44 +479,43 @@ private struct ChangePasswordSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Change Password").font(.headline)
+            Text("Change Password").font(.system(size: 15, weight: .semibold))
             Text(key.name)
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
 
-            SecureField("Current password", text: $oldPassword)
-                .textFieldStyle(.roundedBorder)
-                .privacySensitive()
-            SecureField("New password", text: $newPassword)
-                .textFieldStyle(.roundedBorder)
-                .privacySensitive()
-            SecureField("Confirm new password", text: $confirmPassword)
-                .textFieldStyle(.roundedBorder)
-                .privacySensitive()
+            PasswordField(title: "Current password", text: $oldPassword, focusesWithWindow: true, refusals: refusals)
+            VStack(spacing: 8) {
+                PasswordField(title: "New password", text: $newPassword, sharedReveal: $showsNewPasswords)
+                PasswordField(title: "Confirm new password", text: $confirmPassword, sharedReveal: $showsNewPasswords)
+            }
 
             if !confirmPassword.isEmpty, newPassword != confirmPassword {
-                Label("Passwords do not match", systemImage: "exclamationmark.triangle.fill")
+                Text("Passwords do not match")
                     .font(.callout)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Theme.danger)
             } else if let errorMessage {
-                Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                Text(errorMessage)
                     .font(.callout)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Theme.danger)
             }
 
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
+                    .buttonStyle(.plate)
                     .keyboardShortcut(.cancelAction)
-                Button("Change", action: submit)
+                Button(action: submit) { BusyLabel(title: "Change", isBusy: isWorking) }
+                    .buttonStyle(.primaryPlate)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canSubmit || isWorking)
             }
         }
         .padding(20)
         .frame(width: 360)
+        .background(Theme.canvas)
         .disabled(isWorking)
     }
 
@@ -575,9 +536,11 @@ private struct ChangePasswordSheet: View {
             } catch let error as EngineError {
                 isWorking = false
                 errorMessage = error.userMessage(locale: locale)
+                refusals += 1
             } catch {
                 isWorking = false
                 errorMessage = error.localizedDescription
+                refusals += 1
             }
         }
     }
@@ -592,7 +555,7 @@ private struct FoldersPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Key Search Folders").font(.headline)
+            Text("Key Search Folders").font(.system(size: 13, weight: .semibold))
 
             Label("/Volumes", systemImage: "externaldrive")
                 .font(.callout)
@@ -622,9 +585,9 @@ private struct FoldersPopover: View {
 
             Divider()
 
-            Button("Add Folder…", action: addFolder)
+            Button("Add Folder…", action: addFolder).buttonStyle(.plate)
         }
-        .padding(12)
+        .padding(14)
         .frame(width: 320)
     }
 
@@ -690,93 +653,83 @@ struct KeysView: View {
     @State private var showingFolders = false
     @State private var selectedKeyPath: String?
     @State private var exportedQrData: Data?
-    @State private var showingDetails = true
+    @State private var search = ""
+    @FocusState private var isListFocused: Bool
+    @State private var isDropTargeted = false
+    @State private var addMessage: String?
+    @State private var keyToRemove: KeyEntry?
 
-    /// The selected key, or `nil` — resolved from `coreEngine.keys` on every read rather than
+    /// The selected key, else the first — resolved from `coreEngine` on every read rather than
     /// held as a copy, so a rescan that changes a key's details updates the panel with it.
     private var selectedKey: KeyEntry? {
-        guard let selectedKeyPath else { return nil }
-        return coreEngine.keys.first { $0.fullPath == selectedKeyPath }
+        coreEngine.keys.first { $0.fullPath == selectedKeyPath } ?? visibleCards.first?.key
     }
 
     var body: some View {
         Group {
             if coreEngine.keys.isEmpty {
-                ContentUnavailableView(
-                    "No Keys Found",
-                    systemImage: "key.slash",
-                    description: Text("Insert a disk with a key file, or add a search folder from the toolbar.")
-                )
+                VStack(spacing: 8) {
+                    EmptyNote(title: "Add your first key", detail: "Keys on a connected USB stick appear here by themselves.")
+                    KeyDropArea(coreEngine: coreEngine).frame(maxWidth: 440)
+                }
+                .padding(24)
             } else {
-                List(coreEngine.keys, id: \.fullPath, selection: $selectedKeyPath) { key in
-                    KeyRow(
-                        key: key,
-                        coreEngine: coreEngine,
-                        activeSheet: $activeSheet,
-                        isHidden: isHidden(key),
-                        onToggleReveal: { toggleReveal(key) },
-                        maskingEnabled: maskSensitiveData
-                    )
-                }
-            }
-        }
-        // An inspector rather than a second split view: this screen already sits inside
-        // `MainWindow`'s own `NavigationSplitView`, and a third column that could not be put away
-        // would leave the list itself too narrow to read on a small window. An inspector
-        // collapses, and remembers nothing a person has to undo.
-        .inspector(isPresented: $showingDetails) {
-            if let selectedKey {
-                KeyDetailPanel(
-                    key: selectedKey,
-                    coreEngine: coreEngine,
-                    activeSheet: $activeSheet,
-                    isHidden: isHidden(selectedKey),
-                    onToggleReveal: { toggleReveal(selectedKey) },
-                    maskingEnabled: maskSensitiveData,
-                    savedPasswordRefresh: savedPasswordRefresh
-                )
-                .inspectorColumnWidth(min: 260, ideal: 320, max: 420)
-            } else {
-                ContentUnavailableView(
-                    "No Key Selected",
-                    systemImage: "sidebar.right",
-                    description: Text("Select a key in the list to see everything its file says about it.")
-                )
-                .inspectorColumnWidth(min: 260, ideal: 320, max: 420)
-            }
-        }
-        // No `.navigationTitle` here: `MainWindow` sets the window's title bar itself, for all
-        // five sections in one place — see its own doc comment for why.
-        .toolbar {
-            ToolbarItemGroup {
-                Button {
-                    Task { await coreEngine.rescanKeys() }
-                } label: {
-                    Label("Rescan", systemImage: "arrow.clockwise")
-                }
-                Button {
-                    showingFolders = true
-                } label: {
-                    Label("Folders", systemImage: "folder.badge.gearshape")
-                }
-                .popover(isPresented: $showingFolders) {
-                    FoldersPopover(extraFolders: $extraFolders) {
-                        Task { await coreEngine.rescanKeys() }
+                HStack(spacing: 0) {
+                    list
+                        .frame(width: 280)
+                        .background(Theme.sunken)
+                    Rectangle().fill(Theme.hairline).frame(width: 1)
+                    if let selectedKey {
+                        KeyDetailPanel(
+                            key: selectedKey,
+                            coreEngine: coreEngine,
+                            activeSheet: $activeSheet,
+                            isHidden: isHidden(selectedKey),
+                            onToggleReveal: { toggleReveal(selectedKey) },
+                            maskingEnabled: maskSensitiveData,
+                            savedPasswordRefresh: savedPasswordRefresh,
+                            onRemove: { keyToRemove = selectedKey }
+                        )
+                    } else {
+                        Spacer()
                     }
-                    // A popover, like a sheet, is its own attached window — running the app and
-                    // reading this exact popover in each language (task 6's own verification
-                    // requirement) showed it does not inherit `\.locale` from its presenting
-                    // view the way ordinary child views do, so it needs the override restated.
-                    .environment(\.locale, locale)
                 }
-                Button {
-                    showingDetails.toggle()
-                } label: {
-                    Label("Details", systemImage: "sidebar.trailing")
+                .dropDestination(for: URL.self) { urls, _ in
+                    add(urls)
+                    return true
+                } isTargeted: { isDropTargeted = $0 }
+                .overlay {
+                    if isDropTargeted {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(.primary.opacity(0.5), lineWidth: 1.5)
+                            .padding(6)
+                            .allowsHitTesting(false)
+                    }
                 }
             }
         }
-        .onAppear { adoptPendingSelection() }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .alert(
+            "Could not add the key",
+            isPresented: Binding(get: { addMessage != nil }, set: { if !$0 { addMessage = nil } }),
+            presenting: addMessage
+        ) { _ in
+            Button("OK") {}
+        } message: { Text(verbatim: $0) }
+        .confirmationDialog(
+            "Move this key to the Trash?",
+            isPresented: Binding(get: { keyToRemove != nil }, set: { if !$0 { keyToRemove = nil } }),
+            presenting: keyToRemove
+        ) { key in
+            Button("Move to Trash", role: .destructive) { remove(key) }
+        } message: { _ in
+            Text("If this is your only copy, you will not be able to sign once the Trash is emptied.")
+        }
+        .onAppear {
+            adoptPendingSelection()
+            adoptPendingMessage()
+        }
+        .onChange(of: coreEngine.pendingKeyMessage) { _, _ in adoptPendingMessage() }
         .onChange(of: coreEngine.pendingKeySelection) { _, _ in adoptPendingSelection() }
         .sheet(item: $activeSheet) { sheet in
             // `Group { switch ... }.environment(...)`, not the environment modifier on each
@@ -852,6 +805,125 @@ struct KeysView: View {
     /// it rather than deciding again from the path and risking the two disagreeing.
     private func isPfx(_ key: KeyEntry) -> Bool {
         key.format == "PFX"
+    }
+
+    /// Past this many, a list needs a way to find one.
+    private static let searchThreshold = 7
+
+    private var visibleCards: [KeyCardModel] {
+        let cards = coreEngine.keys.count > Self.searchThreshold ? coreEngine.cards.filter(matchesSearch) : coreEngine.cards
+        return cards.map { coreEngine.card(for: $0.key, isHidden: isHidden($0.key)) }
+    }
+
+    private func matchesSearch(_ card: KeyCardModel) -> Bool {
+        guard !search.isEmpty else { return true }
+        let identity = card.presentation.identity
+        return [card.title, card.owner ?? "", identity.commonName, identity.organisation, identity.pinfl, identity.tinOrganisation, identity.tinIndividual]
+            .contains { $0.localizedCaseInsensitiveContains(search) }
+    }
+
+    private var list: some View {
+        VStack(spacing: 0) {
+            if coreEngine.keys.count > Self.searchThreshold {
+                TextField("Name, company or number", text: $search)
+                    .inputWell()
+                    .padding(.horizontal, 10)
+                    .padding(.top, 10)
+            }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 2) {
+                        ForEach(visibleCards) { card in row(card).id(card.key.fullPath) }
+                        if visibleCards.isEmpty {
+                            Text("Nothing found")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                                .padding(.top, 24)
+                        }
+                    }
+                    .padding(10)
+                }
+                .focusable()
+                .focusEffectDisabled()
+                .focused($isListFocused)
+                .onKeyPress(.downArrow) { moveSelection(by: 1, proxy) }
+                .onKeyPress(.upArrow) { moveSelection(by: -1, proxy) }
+                .onAppear {
+                    // After the window has cleared its first responder; see `TallTitlebar`.
+                    DispatchQueue.main.async { DispatchQueue.main.async { isListFocused = true } }
+                }
+            }
+            Hairline()
+            HStack(spacing: 8) {
+                Button("Add Key…") { Task { add(await KeyPicker.pick()) } }
+                    .keyboardShortcut("n")
+                Spacer()
+                Menu {
+                    Button("Rescan") { Task { await coreEngine.rescanKeys() } }
+                    Button("Folders") { showingFolders = true }
+                } label: {
+                    Image(systemName: "ellipsis").accessibilityLabel("More")
+                }
+                .menuIndicator(.hidden)
+                .menuStyle(.button)
+                .fixedSize()
+                .popover(isPresented: $showingFolders) {
+                    FoldersPopover(extraFolders: $extraFolders) {
+                        Task { await coreEngine.rescanKeys() }
+                    }
+                    // A popover is its own window and does not inherit `\.locale`.
+                    .environment(\.locale, locale)
+                }
+            }
+            .buttonStyle(.plate)
+            .padding(10)
+        }
+    }
+
+    private func moveSelection(by offset: Int, _ proxy: ScrollViewProxy) -> KeyPress.Result {
+        let paths = visibleCards.map(\.key.fullPath)
+        guard let current = paths.firstIndex(where: { $0 == selectedKey?.fullPath }),
+              paths.indices.contains(current + offset) else { return .handled }
+        selectedKeyPath = paths[current + offset]
+        proxy.scrollTo(paths[current + offset])
+        return .handled
+    }
+
+    private func row(_ card: KeyCardModel) -> some View {
+        let isSelected = selectedKey?.fullPath == card.key.fullPath
+        return Button { selectedKeyPath = card.key.fullPath; isListFocused = true } label: { KeyRow(card: card) }
+            .buttonStyle(RowButtonStyle(isSelected: isSelected))
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .contextMenu {
+                KeyActions(
+                    key: card.key,
+                    isLocked: card.presentation.isLocked,
+                    activeSheet: $activeSheet,
+                    onRemove: { keyToRemove = card.key }
+                )
+            }
+    }
+
+    private func add(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        Task { addMessage = await coreEngine.addKeys(urls).message(locale: locale) }
+    }
+
+    private func remove(_ key: KeyEntry) {
+        Task {
+            do {
+                try await coreEngine.removeKey(key)
+                selectedKeyPath = nil
+            } catch {
+                addMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func adoptPendingMessage() {
+        guard let pending = coreEngine.pendingKeyMessage else { return }
+        addMessage = pending
+        coreEngine.pendingKeyMessage = nil
     }
 
     private func adoptPendingSelection() {

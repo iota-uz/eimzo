@@ -1458,6 +1458,7 @@ dependencies = [
  "tokio-rustls",
  "tower",
  "tracing",
+ "x509-cert",
  "zeroize",
 ]
 

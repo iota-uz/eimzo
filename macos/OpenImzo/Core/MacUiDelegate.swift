@@ -1,3 +1,4 @@
+import LocalAuthentication
 import SwiftUI
 import os
 
@@ -27,7 +28,10 @@ final class MacUiDelegate: UiDelegate {
     /// before any in-process language change, still gets it right.
     var locale: Locale = UserSettings.appLanguage.locale
 
-    private let logger = Logger(subsystem: "io.github.ganiyevuz.openimzo", category: "ui")
+    /// Whose key a request is about, so the password panel can name its owner rather than a path.
+    var keyLookup: ((KeyRef) -> KeyCardModel?)?
+
+    private let logger = Logger(subsystem: "uz.iota.openimzo", category: "ui")
 
     /// The one panel currently on screen, if any. The core only ever asks for one at a time
     /// (`openimzo_rpc::ui::UiBroker` serializes every request), so this app does not build a queue
@@ -35,8 +39,19 @@ final class MacUiDelegate: UiDelegate {
     private var activePanel: (any CancellableRequestPanel)?
 
     func askPassword(request: PasswordRequest) async -> PasswordAnswer? {
-        await present(cancelledAnswer: nil, deadlineSecs: request.deadlineSecs) { finish, deadline in
-            AnyView(PasswordPanelView(request: request, deadline: deadline, onSubmit: finish, onCancel: { finish(nil) }))
+        let card = request.key.flatMap { keyLookup?($0) }
+        var offer = SavedPasswordStore.Offer.unavailable
+        if request.allowSaved, let key = request.key {
+            offer = SavedPasswordStore.offer(path: key.path, alias: key.alias, isRetry: request.error != nil)
+        }
+        let touchID = LAContext()
+        // However the panel ends, the system's own Touch ID prompt must not outlive it.
+        defer { touchID.invalidate() }
+        return await present(cancelledAnswer: nil, deadlineSecs: request.deadlineSecs) { finish, deadline in
+            AnyView(PasswordPanelView(
+                request: request, card: card, deadline: deadline, offer: offer, touchID: touchID,
+                onSubmit: finish, onCancel: { finish(nil) }
+            ))
         }
     }
 

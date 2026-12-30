@@ -19,6 +19,7 @@ rustls.workspace = true
 rustls-pemfile.workspace = true
 rcgen.workspace = true
 time.workspace = true
+x509-cert.workspace = true
 zeroize.workspace = true
 reqwest.workspace = true
 mime_guess.workspace = true

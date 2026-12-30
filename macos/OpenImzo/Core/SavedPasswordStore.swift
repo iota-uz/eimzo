@@ -1,194 +1,164 @@
 import CryptoKit
 import Foundation
 @preconcurrency import LocalAuthentication
-import Security
 import os
 
-/// Passwords a person chose to save behind Touch ID, in the login Keychain.
+/// Key passwords, typed once and opened with a fingerprint from then on.
 ///
-/// This does not make signing passwordless, and cannot: a PKCS#12 file's password *is* the key
-/// that decrypts it, so there is nothing to replace it with. What this replaces is the typing.
-/// The request panel still appears, still names the site that asked, still counts down — only the
-/// `SecureField` is swapped for a fingerprint.
+/// A PKCS#12 file's password *is* the key that decrypts it, so it cannot be done away with, only
+/// typed for the person. Each one is encrypted to a key made inside this Mac's Secure Enclave,
+/// which will use that key only after a fingerprint and never lets it out. What lies on disk is
+/// therefore ciphertext that no other Mac can open, and this one cannot open alone.
 ///
-/// Three deliberate choices, each of which would be a security regression if changed:
+/// The Enclave directly, not the Keychain: macOS refuses an app without a Developer ID any
+/// Keychain item protected by biometry (`errSecMissingEntitlement`), and that is how this app is
+/// built today. Without that signature macOS also cannot tie a saved password to this app alone:
+/// another program on the same Mac could ask for a fingerprint of its own. It still could not get
+/// anything without one.
 ///
-/// * `.biometryCurrentSet`, not `.biometryAny`: the intent is that adding a fingerprint to the
-///   Mac invalidates every item stored here, since someone who can enrol a finger could
-///   otherwise grant themselves every saved signing password. Whether this storage domain
-///   actually honours it is unverified — see the note on `service` below.
-/// * `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` states the intent that this secret is
-///   device-bound. Be precise about what actually delivers it today: this app does not pass
-///   `kSecUseDataProtectionKeychain`, so items live in the file-based login keychain, where
-///   `kSecAttrAccessible*` is inert. What genuinely keeps the secret off iCloud is
-///   `kSecAttrSynchronizable` being unset, which defaults to false, plus that keychain not
-///   participating in iCloud Keychain at all. The attribute is kept so the policy is already
-///   correct on the day this app can opt into the data protection keychain — which needs a
-///   keychain-access-group entitlement, an embedded provisioning profile and a real Team ID.
-/// * `.deviceOwnerAuthenticationWithBiometrics`, never `.deviceOwnerAuthentication`: no passcode
-///   fallback. The fallback is typing the real password, which is strictly stronger than letting a
-///   laptop login password stand in for a signing key's own.
+/// Biometry only, never the Mac's own password: someone who knows how to log in must not be able
+/// to sign as its owner. The way around a missing finger is typing the key's password.
 enum SavedPasswordStore {
-    /// UNVERIFIED on this storage domain, and deliberately recorded rather than assumed: whether
-    /// `.biometryCurrentSet` is honoured here (a new fingerprint must invalidate every saved
-    /// password) or silently degraded to `.biometryAny`, and whether the access control is bound to
-    /// this Mac's Secure Enclave. Both are guaranteed in the data protection keychain; neither is
-    /// established in the file-based one. Until a hardware test settles it, no user-facing text may
-    /// promise that the stored secret cannot be recovered on another Mac.
-    ///
-    /// One service for every saved password; the account distinguishes them.
-    private static let service = "io.github.ganiyevuz.openimzo.saved-password"
+    /// What a password prompt can do with Touch ID. Settled before the prompt opens, because its
+    /// window is measured once.
+    enum Offer { case unavailable, save, use }
 
-    private static let logger = Logger(subsystem: "io.github.ganiyevuz.openimzo", category: "saved-password")
+    private struct Sealed: Codable {
+        /// The Enclave's own wrapped form of its key. Only this Mac's Enclave can read it.
+        let enclaveKey: Data
+        let senderKey: Data
+        let box: Data
+    }
 
-    /// The account a key's password is filed under: the SHA-256 of its path and alias, never
-    /// those strings themselves.
-    ///
-    /// Hashed because Keychain Access shows account names in plain sight, and an Uzbek key
-    /// file's name is the owner's national identifier with an extension on it — the very thing
-    /// `maskSensitiveData` exists to keep off a shared screen. The hash identifies the key to
-    /// this app and to nobody reading over a shoulder.
-    ///
-    /// `\0` between the two because it cannot occur in either: without a separator that can't
-    /// appear in the parts, `/a/b` + `c` and `/a` + `bc` would hash identically.
+    private static let logger = Logger(subsystem: "uz.iota.openimzo", category: "saved-password")
+
+    private static let directory = AppDirectories.appSupportDirectory()
+        .appendingPathComponent("TouchID", isDirectory: true)
+
+    /// The password handed to the core last, if it was read from here or saved here just then. If
+    /// the core asks again, that password was wrong. A mistyped one says nothing about ours.
+    @MainActor private static var unproven: String?
+
+    /// Prompts in a row for one request. The core gives up after `lastAttempt`.
+    @MainActor private static var attempt = 0
+    private static let lastAttempt = 3
+
+    /// The SHA-256 of the key's path and alias, never those strings themselves: an Uzbek key
+    /// file's name is the owner's national identifier. `\0` cannot occur in either part, so no
+    /// two pairs hash alike.
     private static func account(path: String, alias: String) -> String {
-        let joined = Data("\(path)\u{0}\(alias)".utf8)
-        return SHA256.hash(data: joined).map { String(format: "%02x", $0) }.joined()
+        SHA256.hash(data: Data("\(path)\u{0}\(alias)".utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Whether this Mac has biometry the person has actually enrolled. False on a Mac with no
-    /// Touch ID sensor, and false on one whose owner has never recorded a fingerprint — the
-    /// Settings toggle reads this to disable itself rather than offering something that can only
-    /// fail at the moment it is needed.
+    private static func fileURL(_ account: String) -> URL {
+        directory.appendingPathComponent("\(account).json")
+    }
+
+    /// False without a sensor, without an enrolled finger, and while a keyboard that has the
+    /// sensor is disconnected.
     static func isBiometryAvailable() -> Bool {
-        LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+        SecureEnclave.isAvailable
+            && LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
     }
 
-    /// Whether a password is on file for this key — **without** prompting for a fingerprint.
-    ///
-    /// `kSecUseAuthenticationUISkip` is what makes that possible: it asks the Keychain to fail
-    /// rather than present UI. `errSecInteractionNotAllowed` is therefore a *success* answer to
-    /// the question being asked here — it means "this item exists and would need authentication",
-    /// which is exactly what a caller deciding whether to *offer* Touch ID wants to know.
-    /// Treating it as "no" would hide the button on every key that actually has a saved password.
     static func hasSavedPassword(path: String, alias: String) -> Bool {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account(path: path, alias: alias),
-            kSecReturnData as String: false,
-            kSecUseAuthenticationUI as String: kSecUseAuthenticationUISkip,
-        ]
-        let status = SecItemCopyMatching(query as CFDictionary, nil)
-        return status == errSecSuccess || status == errSecInteractionNotAllowed
+        FileManager.default.fileExists(atPath: fileURL(account(path: path, alias: alias)).path)
     }
 
-    /// Files `password` under this key, replacing any earlier one. Returns whether it stuck —
-    /// callers show nothing on failure rather than claiming a password was saved that wasn't.
-    static func save(password: String, path: String, alias: String) async -> Bool {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(returning: saveSync(password: password, path: path, alias: alias))
-            }
-        }
+    /// Called once per prompt, before it opens. `isRetry` means the previous answer was refused;
+    /// if that answer was the saved password, it goes, or Touch ID would keep offering it.
+    @MainActor
+    static func offer(path: String, alias: String, isRetry: Bool) -> Offer {
+        let account = account(path: path, alias: alias)
+        if isRetry, unproven == account { forget(path: path, alias: alias) }
+        unproven = nil
+        attempt = isRetry ? attempt + 1 : 1
+        guard UserSettings.usesTouchID, isBiometryAvailable() else { return .unavailable }
+        if hasSavedPassword(path: path, alias: alias) { return .use }
+        // A wrong password is always followed by another prompt, which cleans up as above. Nothing
+        // follows a wrong last one, so that is not saved.
+        return attempt < lastAttempt ? .save : .unavailable
     }
 
-    private static func saveSync(password: String, path: String, alias: String) -> Bool {
-        var accessError: Unmanaged<CFError>?
-        guard let access = SecAccessControlCreateWithFlags(
-            nil,
-            kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-            .biometryCurrentSet,
-            &accessError
-        ) else {
-            logger.error("could not build the access control for a saved password")
-            return false
-        }
-
-        // Delete first rather than SecItemUpdate: an item's access control is set at creation,
-        // so updating one stored under an older policy would silently keep that older policy.
-        forget(path: path, alias: alias)
-
-        let attributes: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account(path: path, alias: alias),
-            kSecValueData as String: Data(password.utf8),
-            kSecAttrAccessControl as String: access,
-        ]
-        let status = SecItemAdd(attributes as CFDictionary, nil)
-        if status != errSecSuccess {
-            logger.error("could not save a password: OSStatus \(status, privacy: .public)")
-            return false
-        }
-        return true
-    }
-
-    /// Asks for a fingerprint and, on success, returns the saved password. `nil` for every other
-    /// outcome — cancelled, no finger recognised, nothing on file, biometry unavailable — because
-    /// the caller does the same thing in all of them: leave the password field for the person to
-    /// type in.
-    ///
-    /// Two steps rather than one: `LAContext.evaluatePolicy` presents the prompt with a reason
-    /// this app controls and translates, then the already-authenticated context is handed to the
-    /// Keychain. Doing it in one step would mean `kSecUseOperationPrompt`, which is deprecated
-    /// and takes a string this app cannot localize through its own catalogue.
-    static func load(path: String, alias: String, reason: String) async -> String? {
-        let context = LAContext()
-        // Empty, not nil: this is what removes the "Enter Password" fallback button from the
-        // system prompt. With a fallback, macOS would accept the login password in place of a
-        // fingerprint — see this type's own doc comment for why that is not acceptable here.
-        context.localizedFallbackTitle = ""
-
+    /// Needs no fingerprint: anything may be locked in, only taking it out is guarded.
+    @MainActor
+    static func save(password: String, path: String, alias: String) -> Bool {
+        let account = account(path: path, alias: alias)
         do {
-            let approved = try await context.evaluatePolicy(
-                .deviceOwnerAuthenticationWithBiometrics,
-                localizedReason: reason
+            guard let access = SecAccessControlCreateWithFlags(
+                nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, [.privateKeyUsage, .biometryAny], nil
+            ) else { throw CocoaError(.featureUnsupported) }
+            let enclaveKey = try SecureEnclave.P256.KeyAgreement.PrivateKey(accessControl: access)
+            let sender = P256.KeyAgreement.PrivateKey()
+            let key = symmetricKey(try sender.sharedSecretFromKeyAgreement(with: enclaveKey.publicKey), account)
+            let box = try AES.GCM.seal(Data(password.utf8), using: key, authenticating: Data(account.utf8))
+            let sealed = Sealed(
+                enclaveKey: enclaveKey.dataRepresentation,
+                senderKey: sender.publicKey.x963Representation,
+                box: box.combined!
             )
-            guard approved else { return nil }
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
+            )
+            let url = fileURL(account)
+            try JSONEncoder().encode(sealed).write(to: url, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            unproven = account
+            return true
         } catch {
-            // Includes the ordinary cancel, which is not an error worth logging as one.
-            return nil
+            logger.error("could not save a password: \(error.localizedDescription, privacy: .public)")
+            return false
         }
+    }
 
-        return await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let query: [String: Any] = [
-                    kSecClass as String: kSecClassGenericPassword,
-                    kSecAttrService as String: service,
-                    kSecAttrAccount as String: account(path: path, alias: alias),
-                    kSecReturnData as String: true,
-                    kSecUseAuthenticationContext as String: context,
-                ]
-                var item: CFTypeRef?
-                let status = SecItemCopyMatching(query as CFDictionary, &item)
-                guard status == errSecSuccess, let data = item as? Data else {
-                    continuation.resume(returning: nil)
-                    return
-                }
-                continuation.resume(returning: String(data: data, encoding: .utf8))
+    /// Asks for a fingerprint and returns the saved password, or `nil` for every other outcome:
+    /// the caller then does the same thing in all of them, which is leave the field to be typed in.
+    /// `context` is the caller's, so that it can take the system's prompt down with its own.
+    @MainActor
+    static func load(path: String, alias: String, reason: String, context: LAContext) async -> String? {
+        // Empty, not nil: this removes the button that would accept the Mac's password instead.
+        context.localizedFallbackTitle = ""
+        let approved = try? await context.evaluatePolicy(
+            .deviceOwnerAuthenticationWithBiometrics, localizedReason: reason
+        )
+        guard approved == true else { return nil }
+
+        let account = account(path: path, alias: alias)
+        let url = fileURL(account)
+        let password = await Task.detached(priority: .userInitiated) { () -> String? in
+            do {
+                let sealed = try JSONDecoder().decode(Sealed.self, from: Data(contentsOf: url))
+                let enclaveKey = try SecureEnclave.P256.KeyAgreement.PrivateKey(
+                    dataRepresentation: sealed.enclaveKey, authenticationContext: context
+                )
+                let sender = try P256.KeyAgreement.PublicKey(x963Representation: sealed.senderKey)
+                let key = symmetricKey(try enclaveKey.sharedSecretFromKeyAgreement(with: sender), account)
+                let data = try AES.GCM.open(
+                    AES.GCM.SealedBox(combined: sealed.box), using: key, authenticating: Data(account.utf8)
+                )
+                return String(data: data, encoding: .utf8)
+            } catch {
+                logger.error("could not read a saved password: \(error.localizedDescription, privacy: .public)")
+                return nil
             }
-        }
+        }.value
+        // Approved and still unreadable will not get better: better to be asked to save it again.
+        if password == nil { forget(path: path, alias: alias) } else { unproven = account }
+        return password
     }
 
-    /// Removes this key's saved password. Silent when there was none — callers use it that way,
-    /// including `saveSync` above, which calls it unconditionally before storing.
+    /// Silent when there was none.
     static func forget(path: String, alias: String) {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account(path: path, alias: alias),
-        ]
-        SecItemDelete(query as CFDictionary)
+        try? FileManager.default.removeItem(at: fileURL(account(path: path, alias: alias)))
     }
 
-    /// Removes every password this app has saved, for the Settings button of the same name.
-    /// Scoped by `kSecAttrService`, so it can only ever delete this app's own items.
     static func forgetAll() {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-        ]
-        SecItemDelete(query as CFDictionary)
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    private static func symmetricKey(_ secret: SharedSecret, _ account: String) -> SymmetricKey {
+        secret.hkdfDerivedSymmetricKey(
+            using: SHA256.self, salt: Data("openimzo.touchid.v1".utf8), sharedInfo: Data(account.utf8), outputByteCount: 32
+        )
     }
 }

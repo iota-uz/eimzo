@@ -18,7 +18,7 @@ struct LaunchAtLoginRow: View {
             if let errorMessage {
                 Text(errorMessage)
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Theme.danger)
             }
         }
     }
@@ -57,8 +57,8 @@ private struct PortStatusRow: View {
         LabeledContent(label) {
             HStack(spacing: 6) {
                 Circle()
-                    .fill(isUp ? Color.green : Color.red)
-                    .frame(width: 8, height: 8)
+                    .fill(isUp ? Theme.good : Theme.danger)
+                    .frame(width: 6, height: 6)
                 // `String(port)`, not a bare `\(port)`: `LocalizedStringKey` interpolation needs
                 // a `String` argument to reliably produce a `%@` catalogue placeholder — leaving
                 // an integer to pick its own format specifier is a needless way to get this wrong.
@@ -79,23 +79,22 @@ struct SettingsView: View {
 
     @Environment(\.locale) private var locale
     @AppStorage(UserSettings.maskSensitiveDataKey) private var maskSensitiveData = false
-    @AppStorage(UserSettings.touchIDUnlockKey) private var touchIDUnlock = false
+    @AppStorage(UserSettings.usesTouchIDKey) private var usesTouchID = true
     @State private var isInstallingTrust = false
 
     var body: some View {
-        Form {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
             if let constructionError = coreEngine.constructionError {
-                Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("\(AppIdentity.productName) could not start", systemImage: "exclamationmark.triangle.fill")
-                            .font(.headline)
-                            .foregroundStyle(.red)
-                        Text(constructionError)
-                            .font(.callout)
-                        Button("Retry") { coreEngine.retryConstruction() }
-                    }
-                    .padding(.vertical, 4)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("\(AppIdentity.productName) could not start")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.danger)
+                    Text(verbatim: constructionError)
+                    Button("Retry") { coreEngine.retryConstruction() }
                 }
+                .padding(.vertical, 22)
+                Hairline()
             }
 
             // Outside the `if let settings` below deliberately: the app's own chrome language
@@ -103,7 +102,7 @@ struct SettingsView: View {
             // from `UserDefaults` at construction (`UserSettings.appLanguage`) — so a person can
             // still switch it even while `coreEngine.settings` is `nil` (still loading, or the
             // engine failed to construct).
-            Section("Language") {
+            SettingsGroup("Language") {
                 Picker("Language", selection: languageBinding) {
                     ForEach(AppLanguage.allCases) { language in
                         // `verbatim:` deliberately — see `AppLanguage.displayName`'s own doc
@@ -115,11 +114,14 @@ struct SettingsView: View {
             }
 
             if let settings = coreEngine.settings {
-                Section("Startup") {
+                SettingsGroup("Startup") {
+                    LabeledContent("Setup") {
+                        Button("Open Setup…") { FirstRunFlow.present(coreEngine: coreEngine) }
+                    }
                     LaunchAtLoginRow(coreEngine: coreEngine, settings: settings)
                 }
 
-                Section("Server") {
+                SettingsGroup("Server") {
                     if let status = coreEngine.status {
                         PortStatusRow(label: "Plain (WS)", isUp: status.ws, port: status.wsPort)
                         PortStatusRow(label: "TLS (WSS)", isUp: status.wss, port: status.wssPort)
@@ -129,19 +131,14 @@ struct SettingsView: View {
                     }
                 }
 
-                Section("TLS Trust") {
+                SettingsGroup("TLS Trust") {
                     if let status = coreEngine.status {
                         LabeledContent("Trust Status") {
-                            Label(
-                                status.tlsTrusted ? "Trusted" : "Not Trusted",
-                                systemImage: status.tlsTrusted ? "lock.fill" : "lock.slash.fill"
-                            )
-                            .foregroundStyle(status.tlsTrusted ? .green : .red)
+                            Text(status.tlsTrusted ? "Trusted" : "Not Trusted")
+                                .foregroundStyle(status.tlsTrusted ? Theme.good : Theme.danger)
                         }
                         HStack {
-                            Text("Installs into your login keychain only.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            SettingNote("Installs into your login keychain only.")
                             Spacer()
                             Button(isInstallingTrust ? "Installing…" : "Install Trust") {
                                 Task {
@@ -155,48 +152,49 @@ struct SettingsView: View {
                     }
                 }
 
-                Section("Passwords") {
+                SettingsGroup("Passwords") {
                     Toggle("Remember Passwords for 6 Hours", isOn: toggleBinding(settings, \.rememberPasswords))
                     Button("Clear Cached Passwords Now") {
                         Task { await coreEngine.clearPasswordCache() }
                     }
-                    Toggle("Unlock With Touch ID", isOn: $touchIDUnlock)
-                        .disabled(!SavedPasswordStore.isBiometryAvailable())
-                    Text("A password you choose to save is kept in this Mac's login keychain, protected by Touch ID. It is never sent anywhere and never syncs to iCloud. The website still has to ask, and you still have to approve each request.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Toggle("Sign with Touch ID", isOn: $usesTouchID)
+                        .onChange(of: usesTouchID) { _, isOn in
+                            if !isOn { SavedPasswordStore.forgetAll() }
+                        }
+                    SettingNote("You type a key's password once, then a fingerprint is enough. The password stays on this Mac, encrypted. Switching this off erases saved passwords.")
                     if !SavedPasswordStore.isBiometryAvailable() {
-                        Text("This Mac has no Touch ID, or no fingerprint has been added yet.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Button("Forget All Saved Passwords") {
-                        SavedPasswordStore.forgetAll()
+                        SettingNote("Touch ID is not available right now. Connect a keyboard that has it, or add a fingerprint in System Settings.")
                     }
                 }
 
-                Section("Randomness") {
+                SettingsGroup("Randomness") {
                     Toggle("Ask Before Seeding From a Website", isOn: toggleBinding(settings, \.askBeforeRandseed))
                 }
 
-                Section("Activity") {
+                SettingsGroup("Activity") {
                     Toggle("Keep Activity Log Across Launches", isOn: toggleBinding(settings, \.keepActivityLog))
                 }
 
                 privacySection
-                updatesSection
+                if AppIdentity.latestReleaseEndpoint != nil { updatesSection }
             } else {
-                Section {
-                    HStack {
-                        ProgressView()
-                        Text("Loading settings…").foregroundStyle(.secondary)
-                    }
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text("Loading settings…").foregroundStyle(.secondary)
                 }
+                .padding(.vertical, 22)
             }
+
+            AboutSection()
+            }
+            .font(.system(size: 13))
+            .buttonStyle(.plate)
+            .toggleStyle(PlateToggleStyle())
+            .labeledContentStyle(SettingRowStyle())
+            .frame(maxWidth: 640)
+            .padding(.horizontal, 32)
+            .frame(maxWidth: .infinity)
         }
-        .formStyle(.grouped)
-        // No `.navigationTitle` here: `MainWindow` sets the window's title bar itself, for all
-        // five sections in one place — see its own doc comment for why.
         .task { await coreEngine.refreshSettings() }
     }
 
@@ -207,11 +205,9 @@ struct SettingsView: View {
     /// moment that changes: screen sharing, a colleague at your shoulder, a screenshot for a bug
     /// report. One switch, and an eye on each row for when you need just that one back.
     @ViewBuilder private var privacySection: some View {
-        Section("Privacy") {
+        SettingsGroup("Privacy") {
             Toggle("Hide Names and Identifiers", isOn: $maskSensitiveData)
-            Text("Replaces names, national identifiers, serial numbers and file paths with dots. Each key has its own button to show it again for a moment.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            SettingNote("Replaces names, national identifiers, serial numbers and file paths with dots. Each key has its own button to show it again for a moment.")
         }
     }
 
@@ -222,14 +218,12 @@ struct SettingsView: View {
     /// their signing key; a feature that quietly makes a network request to a third party has to
     /// say so where the switch for it is, not in a policy document nobody opens.
     @ViewBuilder private var updatesSection: some View {
-        Section("Updates") {
+        SettingsGroup("Updates") {
             Toggle("Check for Updates Automatically", isOn: Binding(
                 get: { updateChecker.automaticChecks },
                 set: { updateChecker.automaticChecks = $0 }
             ))
-            Text("Asks GitHub once a day whether a newer release exists. It sends nothing about you or your keys — but, like opening any web page, it does tell GitHub this computer's address.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            SettingNote("Asks GitHub once a day whether a newer release exists. It sends nothing about you or your keys — but, like opening any web page, it does tell GitHub this computer's address.")
 
             HStack {
                 Text(lastCheckDescription)
@@ -246,13 +240,11 @@ struct SettingsView: View {
             case .notCheckedYet:
                 EmptyView()
             case .upToDate:
-                Label("This is the newest release.", systemImage: "checkmark.circle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.green)
+                Text("This is the newest release.")
+                    .foregroundStyle(Theme.good)
             case let .updateAvailable(version, page):
                 HStack {
-                    Label("Version \(String(version)) is available.", systemImage: "arrow.down.circle.fill")
-                        .font(.caption)
+                    Text("Version \(String(version)) is available.")
                     Spacer()
                     Link("Open Release Page", destination: page)
                         .font(.caption)
@@ -260,8 +252,7 @@ struct SettingsView: View {
             case let .failed(reason):
                 // `Text(verbatim:)`: the reason is already a resolved sentence in the app's own
                 // language (or the system's, for a URLSession error), never a catalogue key.
-                Label { Text(verbatim: reason) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
-                    .font(.caption)
+                Text(verbatim: reason)
                     .foregroundStyle(.secondary)
             }
         }

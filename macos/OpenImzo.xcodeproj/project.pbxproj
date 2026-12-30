@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		0E44054A2FAC12021D37E70C /* RequestPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAB91E9229CB74BB094FF90C /* RequestPanel.swift */; };
 		10AFF18AF01634298DE3B2BD /* SavedPasswordStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CC67F9EA83578187F82A2D7 /* SavedPasswordStore.swift */; };
+		C98E9A062A481C8B3BDCBA18 /* SignatureHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BA06B9CF05BE46939DE9728 /* SignatureHistory.swift */; };
 		1334C1746FCFEDC56F1C5CD5 /* ActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DBDFF8EAEF5D36691E839AC /* ActivityView.swift */; };
 		1CE37C4B388D87AD12FB6FAA /* ConfirmPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84F9C3E1FB6D6037B032CA5E /* ConfirmPanels.swift */; };
 		1F70FBD780E16F85A1114840 /* SitesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89474E6D1011188D7D76172B /* SitesView.swift */; };
@@ -17,6 +18,8 @@
 		378AEA60FABFF69FB8C5ED68 /* UserSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3883CB300DD91BB7AEC6E336 /* UserSettings.swift */; };
 		46525B31E81FE74D9B34F41A /* MacUiDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CD6AF3819FC672577D8C57F /* MacUiDelegate.swift */; };
 		48C0FC687CC6CB41CC3400AF /* EventPump.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B0F458F419F0CC09C7A1D56 /* EventPump.swift */; };
+		C1D795975974421298062FBC /* ExpiryReminder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15B00657124E1107758C8AA7 /* ExpiryReminder.swift */; };
+		C30006BFC03B29F3FD30D28D /* KeyLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EEABFB16A5144AC4CC2BD93 /* KeyLibrary.swift */; };
 		51DD14EAC0C98C9B0B8237F7 /* AppDirectories.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF4646D8A8ED6E05E58D5580 /* AppDirectories.swift */; };
 		6BFD6378E05B4B94621D51BC /* FirstRunFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92D979EB4E333DA1EFA2952F /* FirstRunFlow.swift */; };
 		817E177D3F951BD13D1280F5 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC28C4A5A4331816850F0A6D /* SettingsView.swift */; };
@@ -28,6 +31,8 @@
 		AF3DEBC26EF07A3177A24764 /* openimzo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4425B991926AFB06BD194F64 /* openimzo.swift */; };
 		B15183FA6A640EC120A7C524 /* openimzoFFI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6B14E3EA10185A8124C50EF7 /* openimzoFFI.framework */; };
 		B16E2965204B9E6D4C93FFB1 /* AppLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47EB12B5D3D165FC395957EC /* AppLanguage.swift */; };
+		DA5EFF29CB43A9BBAC36BA97 /* CardStyles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0689827475B7C38DC513108A /* CardStyles.swift */; };
+		4EAD21DD42D1877F666DBE9E /* AppRelocator.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBC4AD10750191534E7B8DF9 /* AppRelocator.swift */; };
 		B813FBFA44C6B818316D2373 /* PermissionPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4B2453254D8B47F64B68DF7 /* PermissionPanel.swift */; };
 		BD736DD8D6D23DE46825778C /* MenuBarContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FA7A38478BB8FBEB1CCA0AF /* MenuBarContent.swift */; };
 		BEF39CF7B5359C746A4C5E26 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AFDD9FE2A2E4BA6074FFEFE /* AboutView.swift */; };
@@ -39,6 +44,11 @@
 		E5FB480983822B7359310308 /* AppIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 590D2A91A3EDC2D539B4481C /* AppIdentity.swift */; };
 		EFAAA2BE1BDA8B178634F460 /* MacPlatform.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD0D9764D02497877FB12D49 /* MacPlatform.swift */; };
 		F941B64BC9A0ABCCC7F1C8E0 /* KeysView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE2AA9620819B77633CB2BAF /* KeysView.swift */; };
+		49C81378FA29964EE1C32E7C /* KeyCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = F545A724895F12A1918D7539 /* KeyCard.swift */; };
+		9E80A88F703D6FA7C98E766B /* KeyDropArea.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C18BEEE07F00404B780CD75 /* KeyDropArea.swift */; };
+		15D43D4A357A21F7794E9A3C /* Guilloche.swift in Sources */ = {isa = PBXBuildFile; fileRef = A85718FBC7744D8D32BC0F24 /* Guilloche.swift */; };
+		3CE9E92A18EC61DAA21A6072 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C998F4DBDF05EEB7E154C06 /* Theme.swift */; };
+		798F964148457FF195C4EE49 /* PasswordField.swift in Sources */ = {isa = PBXBuildFile; fileRef = CACA322F559EAB9898FE3C62 /* PasswordField.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -55,12 +65,17 @@
 		4425B991926AFB06BD194F64 /* openimzo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = openimzo.swift; sourceTree = "<group>"; };
 		46BD39C98077A45CE20AF06B /* MainWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindow.swift; sourceTree = "<group>"; };
 		47EB12B5D3D165FC395957EC /* AppLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLanguage.swift; sourceTree = "<group>"; };
+		0689827475B7C38DC513108A /* CardStyles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardStyles.swift; sourceTree = "<group>"; };
+		BBC4AD10750191534E7B8DF9 /* AppRelocator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRelocator.swift; sourceTree = "<group>"; };
 		5383028CE76367D1E12A5F85 /* PasswordPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordPanel.swift; sourceTree = "<group>"; };
 		5708D7AB19448F852362FEDB /* UpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateChecker.swift; sourceTree = "<group>"; };
 		590D2A91A3EDC2D539B4481C /* AppIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIdentity.swift; sourceTree = "<group>"; };
 		5CC67F9EA83578187F82A2D7 /* SavedPasswordStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedPasswordStore.swift; sourceTree = "<group>"; };
+		5BA06B9CF05BE46939DE9728 /* SignatureHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignatureHistory.swift; sourceTree = "<group>"; };
 		6AFDD9FE2A2E4BA6074FFEFE /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 		6B0F458F419F0CC09C7A1D56 /* EventPump.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventPump.swift; sourceTree = "<group>"; };
+		15B00657124E1107758C8AA7 /* ExpiryReminder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpiryReminder.swift; sourceTree = "<group>"; };
+		2EEABFB16A5144AC4CC2BD93 /* KeyLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyLibrary.swift; sourceTree = "<group>"; };
 		6B14E3EA10185A8124C50EF7 /* openimzoFFI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; path = openimzoFFI.framework; sourceTree = "<group>"; };
 		7C21CD81BDE909A3CE5EE328 /* OpenImzo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OpenImzo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		84F9C3E1FB6D6037B032CA5E /* ConfirmPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfirmPanels.swift; sourceTree = "<group>"; };
@@ -70,6 +85,11 @@
 		92D979EB4E333DA1EFA2952F /* FirstRunFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunFlow.swift; sourceTree = "<group>"; };
 		AC28C4A5A4331816850F0A6D /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		AE2AA9620819B77633CB2BAF /* KeysView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeysView.swift; sourceTree = "<group>"; };
+		F545A724895F12A1918D7539 /* KeyCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyCard.swift; sourceTree = "<group>"; };
+		5C18BEEE07F00404B780CD75 /* KeyDropArea.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyDropArea.swift; sourceTree = "<group>"; };
+		A85718FBC7744D8D32BC0F24 /* Guilloche.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Guilloche.swift; sourceTree = "<group>"; };
+		2C998F4DBDF05EEB7E154C06 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		CACA322F559EAB9898FE3C62 /* PasswordField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordField.swift; sourceTree = "<group>"; };
 		D0B3BACEE744E2891313F7D2 /* OpenImzoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenImzoApp.swift; sourceTree = "<group>"; };
 		DD0D9764D02497877FB12D49 /* MacPlatform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacPlatform.swift; sourceTree = "<group>"; };
 		E4B2453254D8B47F64B68DF7 /* PermissionPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionPanel.swift; sourceTree = "<group>"; };
@@ -97,12 +117,24 @@
 			path = Menu;
 			sourceTree = "<group>";
 		};
+		DE88973CF9D86A57CFCB63F9 /* Design */ = {
+			isa = PBXGroup;
+			children = (
+				A85718FBC7744D8D32BC0F24 /* Guilloche.swift */,
+				2C998F4DBDF05EEB7E154C06 /* Theme.swift */,
+				CACA322F559EAB9898FE3C62 /* PasswordField.swift */,
+			);
+			path = Design;
+			sourceTree = "<group>";
+		};
 		3CDFBF86882403BD05DEFF7E /* Window */ = {
 			isa = PBXGroup;
 			children = (
 				6AFDD9FE2A2E4BA6074FFEFE /* AboutView.swift */,
 				2DBDFF8EAEF5D36691E839AC /* ActivityView.swift */,
 				AE2AA9620819B77633CB2BAF /* KeysView.swift */,
+				F545A724895F12A1918D7539 /* KeyCard.swift */,
+				5C18BEEE07F00404B780CD75 /* KeyDropArea.swift */,
 				46BD39C98077A45CE20AF06B /* MainWindow.swift */,
 				AC28C4A5A4331816850F0A6D /* SettingsView.swift */,
 				89474E6D1011188D7D76172B /* SitesView.swift */,
@@ -137,6 +169,7 @@
 				05CE0DF8D11466945591E900 /* Menu */,
 				F045640C1A0C6CF364348E14 /* Panels */,
 				6F9E059D78E506E3907AF5E3 /* Resources */,
+				DE88973CF9D86A57CFCB63F9 /* Design */,
 				3CDFBF86882403BD05DEFF7E /* Window */,
 			);
 			path = OpenImzo;
@@ -174,12 +207,17 @@
 				FF4646D8A8ED6E05E58D5580 /* AppDirectories.swift */,
 				590D2A91A3EDC2D539B4481C /* AppIdentity.swift */,
 				47EB12B5D3D165FC395957EC /* AppLanguage.swift */,
+				0689827475B7C38DC513108A /* CardStyles.swift */,
+				BBC4AD10750191534E7B8DF9 /* AppRelocator.swift */,
 				19A2DC1DF09C637AB6C73DB7 /* AppVersion.swift */,
 				3A8983FC74E0CF17B1BD5376 /* CoreEngine.swift */,
 				6B0F458F419F0CC09C7A1D56 /* EventPump.swift */,
+				15B00657124E1107758C8AA7 /* ExpiryReminder.swift */,
+				2EEABFB16A5144AC4CC2BD93 /* KeyLibrary.swift */,
 				DD0D9764D02497877FB12D49 /* MacPlatform.swift */,
 				0CD6AF3819FC672577D8C57F /* MacUiDelegate.swift */,
 				5CC67F9EA83578187F82A2D7 /* SavedPasswordStore.swift */,
+				5BA06B9CF05BE46939DE9728 /* SignatureHistory.swift */,
 				204DBB6485F82F013FF6064E /* TCPProbe.swift */,
 				14CE38D338AA8A2760370AED /* TrustInstaller.swift */,
 				5708D7AB19448F852362FEDB /* UpdateChecker.swift */,
@@ -311,12 +349,21 @@
 				51DD14EAC0C98C9B0B8237F7 /* AppDirectories.swift in Sources */,
 				E5FB480983822B7359310308 /* AppIdentity.swift in Sources */,
 				B16E2965204B9E6D4C93FFB1 /* AppLanguage.swift in Sources */,
+				DA5EFF29CB43A9BBAC36BA97 /* CardStyles.swift in Sources */,
+				4EAD21DD42D1877F666DBE9E /* AppRelocator.swift in Sources */,
 				C351576884F2F630A0801D85 /* AppVersion.swift in Sources */,
 				1CE37C4B388D87AD12FB6FAA /* ConfirmPanels.swift in Sources */,
 				221899A0779CF2F5D6CCE9C6 /* CoreEngine.swift in Sources */,
 				48C0FC687CC6CB41CC3400AF /* EventPump.swift in Sources */,
+				C1D795975974421298062FBC /* ExpiryReminder.swift in Sources */,
+				C30006BFC03B29F3FD30D28D /* KeyLibrary.swift in Sources */,
 				6BFD6378E05B4B94621D51BC /* FirstRunFlow.swift in Sources */,
 				F941B64BC9A0ABCCC7F1C8E0 /* KeysView.swift in Sources */,
+				49C81378FA29964EE1C32E7C /* KeyCard.swift in Sources */,
+				9E80A88F703D6FA7C98E766B /* KeyDropArea.swift in Sources */,
+				15D43D4A357A21F7794E9A3C /* Guilloche.swift in Sources */,
+				3CE9E92A18EC61DAA21A6072 /* Theme.swift in Sources */,
+				798F964148457FF195C4EE49 /* PasswordField.swift in Sources */,
 				EFAAA2BE1BDA8B178634F460 /* MacPlatform.swift in Sources */,
 				46525B31E81FE74D9B34F41A /* MacUiDelegate.swift in Sources */,
 				AC76A2750AFCE64EE57FC52A /* MainWindow.swift in Sources */,
@@ -327,6 +374,7 @@
 				B813FBFA44C6B818316D2373 /* PermissionPanel.swift in Sources */,
 				0E44054A2FAC12021D37E70C /* RequestPanel.swift in Sources */,
 				10AFF18AF01634298DE3B2BD /* SavedPasswordStore.swift in Sources */,
+				C98E9A062A481C8B3BDCBA18 /* SignatureHistory.swift in Sources */,
 				817E177D3F951BD13D1280F5 /* SettingsView.swift in Sources */,
 				1F70FBD780E16F85A1114840 /* SitesView.swift in Sources */,
 				94799042F4F039CF896E595F /* TCPProbe.swift in Sources */,
@@ -480,7 +528,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.ganiyevuz.openimzo;
+				PRODUCT_BUNDLE_IDENTIFIER = uz.iota.openimzo;
 				PRODUCT_NAME = OpenImzo;
 				SDKROOT = macosx;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -503,7 +551,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.ganiyevuz.openimzo;
+				PRODUCT_BUNDLE_IDENTIFIER = uz.iota.openimzo;
 				PRODUCT_NAME = OpenImzo;
 				SDKROOT = macosx;
 				SWIFT_EMIT_LOC_STRINGS = YES;

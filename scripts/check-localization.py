@@ -44,7 +44,8 @@ LANGUAGES = ("en", "ru", "uz")
 
 # SwiftUI initializers whose *first* argument is the localizable text.
 BUILTIN_IDENTIFIERS = [
-    "Text", "Button", "Label", "Toggle", "Section", "ContentUnavailableView",
+    "Text", "SettingNote", "SettingsGroup", "Button", "Label", "Toggle", "Section", "ContentUnavailableView",
+    "DisclosureGroup", ".alert", ".confirmationDialog", ".help",
     "Picker", "SecureField", "TextField", "LabeledContent", "Menu",
     ".navigationTitle", ".accessibilityLabel",
     # Not a SwiftUI initializer: this app's own `Locale.localizedAppString(_:_:)`
@@ -63,6 +64,14 @@ CUSTOM_LOCALIZED_PARAMS = [
     ("RequestPanelHeader", "subtitle"),
     ("PasswordRuleRow", "text"),
     ("PortStatusRow", "label"),
+    ("EmptyNote", "title"),
+    ("EmptyNote", "detail"),
+    ("KeyHintLabel", "title"),
+    ("PasswordField", "title"),
+    ("BusyLabel", "title"),
+    ("DetailRow", "label"),
+    ("SetupRow", "title"),
+    ("SetupRow", "detail"),
 ]
 
 

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 
@@ -68,6 +69,44 @@ final class CoreEngine {
     /// Read-and-cleared by `KeysView.onAppear`.
     var pendingKeySelection: String?
 
+    /// Which section the main window should show, set by the menu bar panel just before opening it.
+    var pendingSection: MainWindowSection?
+
+    let cardStyles = CardStyles()
+    let signatures = SignatureHistory()
+
+    /// Every key as a card, usable ones first.
+    var cards: [KeyCardModel] {
+        let cards = keys.map { card(for: $0) }
+        return cards.filter { !$0.isExpired } + cards.filter(\.isExpired)
+    }
+
+    /// The same cards by the hashed id the signing history files them under.
+    var cardsById: [String: KeyCardModel] {
+        Dictionary(cards.map { (CardStyles.id(alias: $0.key.alias), $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    func card(for key: KeyEntry, isHidden: Bool? = nil) -> KeyCardModel {
+        KeyCardModel(
+            key: key,
+            presentation: KeyPresentation(key, unlocked: unlockedSummary(for: key)),
+            style: cardStyles[key.alias],
+            isHidden: isHidden ?? UserDefaults.standard.bool(forKey: UserSettings.maskSensitiveDataKey)
+        )
+    }
+
+    /// What went wrong with a key opened from the Finder or the menu, for `KeysView` to show.
+    var pendingKeyMessage: String?
+
+    /// Something is keeping websites from signing right now, and the setup screen can fix it.
+    /// `nil` while the status is still unknown: nothing should flash up during an ordinary launch.
+    var needsSetup: Bool {
+        guard constructionError == nil, let status else { return false }
+        return !(status.ws && status.wss && status.tlsTrusted)
+    }
+
+    private var volumeObservers: [NSObjectProtocol] = []
+
     private var engine: Engine?
     private var eventPump: EventPump?
     private var activityStore: ActivityStore?
@@ -82,6 +121,13 @@ final class CoreEngine {
 
     init() {
         retryConstruction()
+        // A key on a USB stick should appear when the stick does, not after a manual rescan.
+        let center = NSWorkspace.shared.notificationCenter
+        volumeObservers = [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification].map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in await self?.rescanKeys() }
+            }
+        }
     }
 
     /// (Re)builds the engine from scratch: the directory checks, then `Engine.init`, then the
@@ -113,6 +159,7 @@ final class CoreEngine {
 
         logFile = LogFileWriter(directory: logsURL)
         activityStore = ActivityStore(directory: appSupportURL)
+        signatures.open(directory: appSupportURL)
 
         let config = EngineConfig(
             devMode: false,
@@ -135,6 +182,11 @@ final class CoreEngine {
 
         // Wired after every stored property has a value: the closure below captures `self`,
         // which isn't valid to reference any earlier in this method's caller (`init`).
+        uiDelegate.locale = appLanguage.locale
+        uiDelegate.keyLookup = { [weak self] ref in
+            guard let self, let key = keys.first(where: { $0.fullPath == ref.path && $0.alias == ref.alias }) else { return nil }
+            return card(for: key)
+        }
         uiDelegate.onActivityChange = { [weak self] isInFlight in self?.isRequestInFlight = isInFlight }
         self.uiDelegate = uiDelegate
         engine = builtEngine
@@ -168,6 +220,27 @@ final class CoreEngine {
         await refreshStatus()
     }
 
+    /// Binds both ports again if either is not up. `Engine.start` on its own does nothing while
+    /// one of the two is bound, which would leave the other one down for good.
+    func restartListeners() async {
+        guard let engine else { return }
+        if await waitForListeners() { return }
+        await engine.stop()
+        await engine.start()
+        _ = await waitForListeners()
+    }
+
+    /// Whether both ports are up, allowing a moment for it: `Engine.start` returns before the
+    /// binds have happened, so the first status after it can say "down" about ports that are fine.
+    func waitForListeners() async -> Bool {
+        for attempt in 0..<15 {
+            if attempt > 0 { try? await Task.sleep(for: .milliseconds(100)) }
+            await refreshStatus()
+            if let status, status.ws, status.wss { return true }
+        }
+        return false
+    }
+
     func refreshStatus() async {
         guard let engine else { return }
         status = await engine.status()
@@ -176,6 +249,8 @@ final class CoreEngine {
     func refreshKeys() async {
         guard let engine else { return }
         keys = await engine.listKeys()
+        cardStyles.assignColors(to: keys.map(\.alias))
+        await ExpiryReminder.remind(about: cards, locale: appLanguage.locale)
     }
 
     func rescanKeys() async {
@@ -186,6 +261,46 @@ final class CoreEngine {
         // stream, and a person who just pressed "Rescan" should see the list update as part of
         // that same action, not a moment later.
         await refreshKeys()
+    }
+
+    /// Copies key files into the app's own folder and keeps the ones the core can actually read.
+    @discardableResult
+    func addKeys(_ urls: [URL]) async -> AddKeysResult {
+        var result = AddKeysResult()
+        // A file already in one of the searched places would only show up twice.
+        let known = Set(keys.map { URL(fileURLWithPath: $0.fullPath).standardizedFileURL.path })
+        let (present, new) = urls.reduce(into: ([String](), [URL]())) { split, url in
+            let path = url.standardizedFileURL.path
+            if known.contains(path) { split.0.append(path) } else { split.1.append(url) }
+        }
+        result.alreadyThere = present
+
+        let outcomes = await Task.detached(priority: .userInitiated) { KeyLibrary.copyIn(new) }.value
+        await rescanKeys()
+        let readable = Set(keys.map { URL(fileURLWithPath: $0.fullPath).standardizedFileURL.path })
+        for outcome in outcomes {
+            switch outcome {
+            case let .added(path) where readable.contains(URL(fileURLWithPath: path).standardizedFileURL.path):
+                result.added.append(path)
+            case let .added(path):
+                KeyLibrary.discardCopy(path: path)
+                result.rejected.append((path as NSString).lastPathComponent)
+            case let .alreadyThere(path): result.alreadyThere.append(path)
+            case let .rejected(name): result.rejected.append(name)
+            }
+        }
+        if let first = result.added.first ?? result.alreadyThere.first { pendingKeySelection = first }
+        return result
+    }
+
+    /// Takes a key out of the app's own folder, to the Trash, with its saved passwords.
+    func removeKey(_ key: KeyEntry) async throws {
+        guard KeyLibrary.contains(path: key.fullPath) else { return }
+        try KeyLibrary.moveToTrash(path: key.fullPath)
+        for entry in keys where entry.fullPath == key.fullPath {
+            SavedPasswordStore.forget(path: entry.fullPath, alias: entry.alias)
+        }
+        await rescanKeys()
     }
 
     func refreshSites() async {
@@ -251,6 +366,7 @@ final class CoreEngine {
     func setAppLanguage(_ language: AppLanguage) async {
         appLanguage = language
         UserSettings.appLanguage = language
+        uiDelegate?.locale = language.locale
         guard var updated = settings else { return }
         updated.lang = language.coreLangCode
         updated.uiLang = language.rawValue
@@ -327,6 +443,9 @@ final class CoreEngine {
 
     /// Called once, by `EventPump`, for every `Event.activity`.
     func appendActivity(_ entry: ActivityEntry) {
+        if entry.outcome == "ok", let key = entry.key {
+            signatures.add(origin: entry.origin, alias: key.alias)
+        }
         activity.append(entry)
         if activity.count > Self.activityCap {
             activity.removeFirst(activity.count - Self.activityCap)

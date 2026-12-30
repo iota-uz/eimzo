@@ -1,9 +1,7 @@
 name: OpenImzo
 options:
-  # No project domain is registered yet, so this deliberately borrows GitHub's own
-  # `io.github.<account>` reverse-DNS convention rather than presuming an organisation
-  # that doesn't exist: `ganiyevuz` is the account this repository is published under.
-  bundleIdPrefix: io.github.ganiyevuz
+  # Our own identifier, not the upstream project's: the two apps must not share settings.
+  bundleIdPrefix: uz.iota
   deploymentTarget:
     macOS: "14.0"
 settings:
@@ -39,7 +37,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: "OpenImzo"
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.ganiyevuz.openimzo
+        PRODUCT_BUNDLE_IDENTIFIER: uz.iota.openimzo
         INFOPLIST_FILE: OpenImzo/Info.plist
         # The icon is a plain .icns in Resources rather than an asset catalogue: this app
         # has exactly one image asset, and a catalogue would add a compile step and a build

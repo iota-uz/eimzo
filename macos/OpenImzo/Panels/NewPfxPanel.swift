@@ -34,9 +34,11 @@ private struct PasswordRuleRow: View {
         Label {
             Text(text)
         } icon: {
-            Image(systemName: satisfied ? "checkmark.circle.fill" : "circle")
+            Image(systemName: satisfied ? "checkmark" : "circle.dotted")
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 14)
         }
-        .foregroundStyle(satisfied ? Color.green : Color.secondary)
+        .foregroundStyle(satisfied ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
     }
 }
 
@@ -53,7 +55,7 @@ struct NewPfxPanelView: View {
     @State private var selectedDisk: String
     @State private var password = ""
     @State private var confirmation = ""
-    @FocusState private var passwordFocused: Bool
+    @State private var showsPasswords = false
 
     init(request: NewPfxRequest, deadline: Date, onSubmit: @escaping (NewPfxAnswer) -> Void, onCancel: @escaping () -> Void) {
         self.request = request
@@ -70,7 +72,6 @@ struct NewPfxPanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             RequestPanelHeader(
-                symbolName: "doc.badge.plus",
                 subtitle: "New key requested by",
                 origin: request.origin,
                 deadline: deadline
@@ -88,18 +89,13 @@ struct NewPfxPanelView: View {
                 } else {
                     Text(displayPath(disk: selectedDisk))
                         .font(.callout)
-                        .foregroundStyle(selectedDisk.isEmpty ? Color.red : Color.primary)
+                        .foregroundStyle(selectedDisk.isEmpty ? Theme.danger : Color.primary)
                 }
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                SecureField("New password", text: $password)
-                    .textFieldStyle(.roundedBorder)
-                    .focused($passwordFocused)
-                    .privacySensitive()
-                SecureField("Confirm password", text: $confirmation)
-                    .textFieldStyle(.roundedBorder)
-                    .privacySensitive()
+                PasswordField(title: "New password", text: $password, focusesWithWindow: true, sharedReveal: $showsPasswords)
+                PasswordField(title: "Confirm password", text: $confirmation, sharedReveal: $showsPasswords)
 
                 VStack(alignment: .leading, spacing: 2) {
                     PasswordRuleRow(satisfied: rules.isLongEnough, text: "At least 10 characters")
@@ -119,19 +115,17 @@ struct NewPfxPanelView: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { onCancel() }
+                    .buttonStyle(.largePlate)
                     .keyboardShortcut(.cancelAction)
                 Button("Create") {
                     onSubmit(NewPfxAnswer(disk: selectedDisk, password: password))
                 }
+                .buttonStyle(.largePrimaryPlate)
                 .keyboardShortcut(.defaultAction)
                 .disabled(!canSubmit)
             }
         }
-        .padding(20)
-        .frame(width: 420)
-        // See `PasswordPanelView`: focus follows the window's real `didBecomeKeyNotification`
-        // rather than a timing guess.
-        .background(WindowKeyObserver { passwordFocused = true })
+        .requestPanel(width: 420)
     }
 
     private func displayPath(disk: String) -> String {

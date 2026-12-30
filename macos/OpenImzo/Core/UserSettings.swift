@@ -35,18 +35,12 @@ enum UserSettings {
     /// into two different views is how two spellings of one preference begin.
     static let maskSensitiveDataKey = "maskSensitiveData"
 
-    /// Whether a password prompt may offer Touch ID in place of typing.
-    ///
-    /// A key rather than a property, same as `maskSensitiveDataKey`: Settings and the password
-    /// panel both bind to it through `@AppStorage`, which is what makes switching it off take
-    /// effect on the next prompt without anything having to notify anyone.
-    ///
-    /// Off by default, unlike `automaticUpdateChecks`. An out-of-date signing client is a
-    /// security problem whether or not its owner thought about it, so that one defaults on;
-    /// this one moves where a signing password lives, which is a decision only its owner can
-    /// make. Nothing is ever saved until this is switched on *and* a password prompt is answered
-    /// with the box ticked.
-    static let touchIDUnlockKey = "touchIDUnlock"
+    /// A key's password is typed once and opened with a fingerprint afterwards. On unless switched
+    /// off, on any Mac that has Touch ID.
+    static let usesTouchIDKey = "usesTouchID"
+    static var usesTouchID: Bool {
+        UserDefaults.standard.object(forKey: usesTouchIDKey) as? Bool ?? true
+    }
 
     /// The bundle identifier this app shipped under before the OpenImzo rename
     /// (`macos/project.yml`, before this task). Read only by `migrateLegacyDefaults()`.
@@ -91,6 +85,13 @@ enum UserSettings {
     static var hasCompletedFirstRun: Bool {
         get { UserDefaults.standard.bool(forKey: hasCompletedFirstRunKey) }
         set { UserDefaults.standard.set(newValue, forKey: hasCompletedFirstRunKey) }
+    }
+
+    /// Set once the original's sites and search folder have been brought over, so the setup screen
+    /// does not offer it again.
+    static var hasImportedOriginalSettings: Bool {
+        get { UserDefaults.standard.bool(forKey: "hasImportedOriginalSettings") }
+        set { UserDefaults.standard.set(newValue, forKey: "hasImportedOriginalSettings") }
     }
 
     /// The app's own chrome language (`AppLanguage`). This is the authority on it: the core's

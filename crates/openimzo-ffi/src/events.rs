@@ -278,7 +278,7 @@ impl ActivityObserver {
 }
 
 impl openimzo_rpc::dispatch::CallObserver for ActivityObserver {
-    fn observe(&self, origin: &str, plugin: &str, name: &str, outcome: &str) {
+    fn observe(&self, origin: &str, plugin: &str, name: &str, outcome: &str, key: Option<openimzo_rpc::ui::KeyRef>) {
         // The dispatcher passes `plugin` through empty for the main
         // plugin's own functions rather than substituting a word for it;
         // this is the one place that decides how to display that, joining
@@ -286,7 +286,7 @@ impl openimzo_rpc::dispatch::CallObserver for ActivityObserver {
         // wire (`{"plugin":"pfx","name":"load_key",...}`) when there is a
         // plugin to join at all.
         let function = if plugin.is_empty() { name.to_string() } else { format!("{plugin}.{name}") };
-        let entry = ActivityEntry { at: chrono::Utc::now().to_rfc3339(), origin: origin.to_string(), function, outcome: outcome.to_string() };
+        let entry = ActivityEntry { at: chrono::Utc::now().to_rfc3339(), origin: origin.to_string(), function, outcome: outcome.to_string(), key: key.map(|k| crate::delegate::KeyRef { path: k.path, alias: k.alias }) };
         let _ = self.sender.send(Event::Activity(entry));
     }
 }

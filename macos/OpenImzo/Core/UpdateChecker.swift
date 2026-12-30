@@ -73,7 +73,7 @@ final class UpdateChecker {
     /// would only be racing to have the answer ready a fraction of a second before opening the
     /// window can fetch it anyway — at the cost of a background task running for weeks.
     func checkAutomaticallyIfDue() async {
-        guard automaticChecks else { return }
+        guard AppIdentity.latestReleaseEndpoint != nil, automaticChecks else { return }
         let due: TimeInterval = if case .failed = outcome { Self.retryInterval } else { Self.checkInterval }
         if let lastChecked, Date.now.timeIntervalSince(lastChecked) < due { return }
         await check()
