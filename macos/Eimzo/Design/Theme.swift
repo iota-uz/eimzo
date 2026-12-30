@@ -16,9 +16,9 @@ enum Theme {
         return NSColor(white: isDark ? 1 : 0, alpha: isContrasty ? 0.45 : 0.09)
     })
     static let fill = Color.primary.opacity(0.055)
-    /// The two ends of the IOTA mark. `brand` carries white text in either appearance.
-    static let brand = Color(hex: 0x5E36FF)
-    static let brandLight = Color(hex: 0x88CDFF)
+    /// The two ends of the mark, and used nowhere else: buttons and switches stay in the text colour.
+    static let markDark = Color(hex: 0x27457A)
+    static let markLight = Color(hex: 0x9CC3EA)
     static let warning = Color(light: 0x8F5F0B, dark: 0xE3B768)
     static let danger = Color(light: 0xB0342B, dark: 0xEC8C83)
     static let good = Color(light: 0x2B7A52, dark: 0x7FCBA4)
@@ -82,7 +82,7 @@ struct BrandMark: View {
     var body: some View {
         Circle()
             .fill(AngularGradient(
-                colors: [Theme.brandLight, Theme.brand], center: UnitPoint(x: 0.5, y: 0.25),
+                colors: [Theme.markLight, Theme.markDark], center: UnitPoint(x: 0.5, y: 0.25),
                 startAngle: .degrees(90), endAngle: .degrees(450)
             ))
             .accessibilityHidden(true)
@@ -95,8 +95,8 @@ struct Hairline: View {
     }
 }
 
-/// A button in the app's own hand. `primary` is the one thing a screen is for, and the only
-/// button in the brand's colour.
+/// A button in the app's own hand. `primary` is the one thing a screen is for: black on light,
+/// white on dark, so it never competes with a key's colour.
 struct PlateButtonStyle: ButtonStyle {
     enum Role { case primary, quiet }
 
@@ -111,7 +111,7 @@ struct PlateButtonStyle: ButtonStyle {
             .lineLimit(1)
             .padding(.horizontal, isLarge ? 16 : 11)
             .frame(height: isLarge ? 36 : 28)
-            .foregroundStyle(role == .primary ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+            .foregroundStyle(role == .primary ? AnyShapeStyle(Theme.canvas) : AnyShapeStyle(.primary))
             .background(background(isPressed: configuration.isPressed), in: shape)
             .overlay { if role == .quiet { shape.strokeBorder(Theme.hairline) } }
             .contentShape(shape)
@@ -124,7 +124,7 @@ struct PlateButtonStyle: ButtonStyle {
 
     private func background(isPressed: Bool) -> Color {
         switch role {
-        case .primary: Theme.brand.opacity(isPressed ? 0.78 : isHovered ? 0.9 : 1)
+        case .primary: .primary.opacity(isPressed ? 0.7 : isHovered ? 0.84 : 0.94)
         case .quiet: .primary.opacity(isPressed ? 0.12 : isHovered ? 0.08 : 0.035)
         }
     }
@@ -155,7 +155,7 @@ struct RowButtonStyle: ButtonStyle {
     }
 }
 
-/// The app's switch, in the brand's colour rather than the system accent.
+/// The app's switch, in the text colour rather than the system accent.
 struct PlateToggleStyle: ToggleStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -169,10 +169,10 @@ struct PlateToggleStyle: ToggleStyle {
                     Spacer(minLength: 8)
                 }
                 Capsule()
-                    .fill(configuration.isOn ? Theme.brand : Color.primary.opacity(0.16))
+                    .fill(Color.primary.opacity(configuration.isOn ? 0.9 : 0.16))
                     .frame(width: 32, height: 19)
                     .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                        Circle().fill(.white).padding(2.5)
+                        Circle().fill(configuration.isOn ? Theme.canvas : .white).padding(2.5)
                     }
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: configuration.isOn)
             }
@@ -200,7 +200,7 @@ private struct InputWell: ViewModifier {
             .frame(height: 36)
             .background(Theme.fill, in: shape)
             .overlay {
-                shape.strokeBorder(isFocused ? Theme.brand : Theme.hairline)
+                shape.strokeBorder(isFocused ? Color.primary.opacity(0.42) : Theme.hairline)
                     .animation(.easeOut(duration: 0.12), value: isFocused)
             }
     }

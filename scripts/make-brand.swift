@@ -7,9 +7,9 @@
 import AppKit
 import SwiftUI
 
-let paper: UInt32 = 0x14121F
+let paper: UInt32 = 0x17181B
 let plateTop: UInt32 = 0xFFFFFF
-let plateBottom: UInt32 = 0xECEBF6
+let plateBottom: UInt32 = 0xEDEEF1
 
 func color(_ hex: UInt32, _ alpha: Double = 1) -> CGColor {
     CGColor(
@@ -47,7 +47,7 @@ func disc(in rect: CGRect, on context: CGContext) {
         context.move(to: hub)
         for angle in [from, to] { context.addLine(to: CGPoint(x: hub.x + 2 * rect.width * cos(angle), y: hub.y + 2 * rect.width * sin(angle))) }
         func mix(_ a: Double, _ b: Double) -> Double { (a + (b - a) * t) / 255 }
-        context.setFillColor(CGColor(srgbRed: mix(0x88, 0x5E), green: mix(0xCD, 0x36), blue: 1, alpha: 1))
+        context.setFillColor(CGColor(srgbRed: mix(0x9C, 0x27), green: mix(0xC3, 0x45), blue: mix(0xEA, 0x7A), alpha: 1))
         context.fillPath()
     }
     context.restoreGState()
@@ -112,9 +112,9 @@ func write(_ rep: NSBitmapImageRep, _ path: String) throws {
 func background(scale: Int) -> NSBitmapImageRep {
     let size = NSSize(width: 600, height: 400)
     return bitmap(600 * scale, 400 * scale, points: size) { context in
-        context.setFillColor(color(0xFBFBFE))
+        context.setFillColor(color(0xFAFAF9))
         context.fill(CGRect(origin: .zero, size: size))
-        engrave(plateRings, in: CGRect(x: 60, y: -30, width: 480, height: 480), lineWidth: 0.4, color: color(0x5E36FF, 0.13), on: context)
+        engrave(plateRings, in: CGRect(x: 60, y: -30, width: 480, height: 480), lineWidth: 0.4, color: color(0x27457A, 0.11), on: context)
 
         let y = 400.0 - 190
         context.setStrokeColor(color(paper, 0.55))

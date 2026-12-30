@@ -11,4 +11,4 @@ Everything here is drawn by `scripts/make-brand.sh`; edit `scripts/make-brand.sw
 The same script writes the app icon (`macos/Eimzo/Resources/AppIcon.icns`) and the images of the
 local web pages (`crates/eimzo-server/resources/html`).
 
-The mark is the IOTA disc, `#88CDFF` to `#5E36FF`.
+The mark is the IOTA disc in ink blue, `#9CC3EA` to `#27457A`. The company's own logo is violet.
