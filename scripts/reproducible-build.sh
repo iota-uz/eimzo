@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuilds OpenImzo.app the way a stranger checking a release would want to:
+# Rebuilds IOTA E-IMZO.app the way a stranger checking a release would want to:
 # unsigned, and with every known source of build-to-build variation pinned or
 # normalized, so the result hashes identically no matter which machine, which
 # directory, or which moment built it.
@@ -73,7 +73,7 @@ OUT_DIR="$(cd "$OUT_DIR" && pwd -P)"
 # it at once is the obvious way to do exactly that -- so this has to fail
 # loudly and immediately, before either run touches $STAGE, rather than
 # corrupt both.
-STAGE="${OPENIMZO_BUILD_STAGE:-/tmp/openimzo-build}"
+STAGE="${EIMZO_BUILD_STAGE:-/tmp/eimzo-build}"
 LOCKDIR="$STAGE.lock"
 if ! mkdir "$LOCKDIR" 2>/dev/null; then
   HOLDER_PID="$(cat "$LOCKDIR/pid" 2>/dev/null || true)"
@@ -143,7 +143,7 @@ export MACOSX_DEPLOYMENT_TARGET=14.0
 # Verified against this project's own framework: `nm -a` on a plain
 # `xcodebuild ... build` of an unmodified checkout showed 55 `OSO` entries,
 # every one naming this checkout's own absolute path
-# (.../openimzoFFI.framework/openimzoFFI); a second checkout in a differently-named
+# (.../eimzoFFI.framework/eimzoFFI); a second checkout in a differently-named
 # directory produced the same 55 entries under its own path instead. Building
 # both from the same fixed path, as below, removed the difference.
 #
@@ -153,7 +153,7 @@ export MACOSX_DEPLOYMENT_TARGET=14.0
 # above, before this script did anything else -- everyone comparing hashes
 # has to agree on the same value for the comparison to mean anything, so the
 # default is a fixed literal that ships in this script and in the release
-# workflow, and OPENIMZO_BUILD_STAGE exists to override it only for someone
+# workflow, and EIMZO_BUILD_STAGE exists to override it only for someone
 # who has a specific reason not to compare their hash against anyone else's.
 echo "==> staging a clean copy of the checkout at $STAGE"
 rm -rf "$STAGE"
@@ -166,7 +166,7 @@ rsync -a \
   --exclude .git \
   --exclude target \
   --exclude macos/Generated \
-  --exclude macos/openimzoFFI.framework \
+  --exclude macos/eimzoFFI.framework \
   --exclude 'macos/*.xcodeproj/xcuserdata' \
   --exclude 'macos/*.xcodeproj/project.xcworkspace/xcuserdata' \
   --exclude dist \
@@ -184,7 +184,7 @@ CARGO_HOME_REAL="$(cd "${CARGO_HOME:-$HOME/.cargo}" && pwd -P)"
 # strings and nothing else about the build differs. Remapped to a fixed,
 # fake path here -- not stripped to nothing -- so the panic messages this
 # project's own error handling relies on stay meaningful, just anonymized.
-export RUSTFLAGS="--remap-path-prefix=$STAGE=/build/openimzo --remap-path-prefix=$CARGO_HOME_REAL=/build/cargo-home"
+export RUSTFLAGS="--remap-path-prefix=$STAGE=/build/eimzo --remap-path-prefix=$CARGO_HOME_REAL=/build/cargo-home"
 
 # `ring`'s vendored C and assembly sources aren't compiled by rustc -- its
 # build script invokes the platform C compiler directly -- so RUSTFLAGS's
@@ -192,7 +192,7 @@ export RUSTFLAGS="--remap-path-prefix=$STAGE=/build/openimzo --remap-path-prefix
 # 88 embedded paths remained, all under ring's own source tree.
 # -ffile-prefix-map is clang/gcc's equivalent, covering both debug info and
 # `__FILE__`-style macros.
-export CFLAGS="-ffile-prefix-map=$CARGO_HOME_REAL=/build/cargo-home -ffile-prefix-map=$STAGE=/build/openimzo"
+export CFLAGS="-ffile-prefix-map=$CARGO_HOME_REAL=/build/cargo-home -ffile-prefix-map=$STAGE=/build/eimzo"
 export CXXFLAGS="$CFLAGS"
 export CPPFLAGS="$CFLAGS"
 
@@ -202,7 +202,7 @@ echo "==> building the Rust core"
 DERIVED="${STAGE}-derived"
 rm -rf "$DERIVED"
 
-echo "==> building OpenImzo.app (Release, unsigned)"
+echo "==> building IOTA E-IMZO.app (Release, unsigned)"
 # CODE_SIGNING_ALLOWED=NO/CODE_SIGN_IDENTITY=""/CODE_SIGNING_REQUIRED=NO
 # together turn off the Xcode-driven codesign step entirely. They do not (and
 # cannot) turn off the linker's own mandatory ad-hoc signature -- every arm64
@@ -223,15 +223,15 @@ echo "==> building OpenImzo.app (Release, unsigned)"
 # happening to be on the same architecture, which is not what "reproducible" means.
 #
 # scripts/build-core.sh already lipos the Rust core for both; this is the Swift half.
-xcodebuild -project "$STAGE/macos/OpenImzo.xcodeproj" -scheme OpenImzo -configuration Release \
+xcodebuild -project "$STAGE/macos/Eimzo.xcodeproj" -scheme Eimzo -configuration Release \
   -derivedDataPath "$DERIVED" \
   -destination 'generic/platform=macOS' \
   ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
   CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO \
   build
 
-APP="$DERIVED/Build/Products/Release/OpenImzo.app"
-EXE="$APP/Contents/MacOS/OpenImzo"
+APP="$DERIVED/Build/Products/Release/IOTA E-IMZO.app"
+EXE="$APP/Contents/MacOS/IOTA E-IMZO"
 
 # Checked, not assumed. The flags above are only a request; this is what makes a
 # single-architecture artifact impossible to ship rather than merely unlikely -- the
@@ -275,7 +275,7 @@ echo "==> removing the linker's ad-hoc signature"
 codesign --remove-signature "$EXE"
 
 echo "==> packaging"
-ZIP="$OUT_DIR/OpenImzo-unsigned-macos.zip"
+ZIP="$OUT_DIR/IOTA-E-IMZO-unsigned-macos.zip"
 rm -f "$ZIP"
 # A plain `zip -r` stores each entry's own mtime, and enumerates the directory
 # in whatever order the filesystem happens to hand entries back in -- both of

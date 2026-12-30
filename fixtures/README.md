@@ -21,7 +21,7 @@ been, anybody's actual key.
 **`static/`:** the original's own `index.html`, `apidoc.html` and `e-imzo.js`, kept as
 the reference this project's compatibility is measured against — `e-imzo.js` in
 particular is a wire contract, and the copy the server actually serves
-(`crates/openimzo-server/resources/html/e-imzo.js`) is byte-identical to it by design.
+(`crates/eimzo-server/resources/html/e-imzo.js`) is byte-identical to it by design.
 The original's logo, favicon and app icon were removed: they are its branding, not its
 protocol, this project is not affiliated with or endorsed by its operators, and nothing
 here referenced them.

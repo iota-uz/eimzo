@@ -1,4 +1,4 @@
-name: OpenImzo
+name: Eimzo
 options:
   # Our own identifier, not the upstream project's: the two apps must not share settings.
   bundleIdPrefix: uz.iota
@@ -9,7 +9,7 @@ settings:
     # The Swift *toolchain* here is 6.4 either way (Xcode 27 beta); this pins the
     # target's *language mode* to 5, not 6. Swift 6 language mode's strict
     # concurrency checking rejects uniffi 0.28's own generated bindings
-    # (macos/Generated/openimzo.swift) as written -- e.g. its global handle-map
+    # (macos/Generated/eimzo.swift) as written -- e.g. its global handle-map
     # caches aren't Sendable-annotated -- and that file is regenerated fresh by
     # scripts/build-core.sh on every build, so it cannot be patched here even
     # temporarily. Swift 5 mode still runs on the same 6.4 compiler.
@@ -18,27 +18,27 @@ settings:
     GENERATE_INFOPLIST_FILE: NO
     ENABLE_HARDENED_RUNTIME: YES
 targets:
-  OpenImzo:
+  Eimzo:
     type: application
     platform: macOS
     deploymentTarget: "14.0"
     sources:
-      - path: OpenImzo
+      - path: Eimzo
         excludes:
           - "Info.plist"
-      - path: Generated/openimzo.swift
-        name: openimzo.swift
+      - path: Generated/eimzo.swift
+        name: eimzo.swift
       # A plain .icns in Resources rather than an asset catalogue: this app has one
       # image asset, and a catalogue would add a compile step for it. Every size in the
       # file is drawn at its own size rather than scaled from 1024, so 16pt and 32pt
       # stay legible. Info.plist points at it with CFBundleIconFile.
-      - path: OpenImzo/Resources/AppIcon.icns
+      - path: Eimzo/Resources/AppIcon.icns
         buildPhase: resources
     settings:
       base:
-        PRODUCT_NAME: "OpenImzo"
-        PRODUCT_BUNDLE_IDENTIFIER: uz.iota.openimzo
-        INFOPLIST_FILE: OpenImzo/Info.plist
+        PRODUCT_NAME: "IOTA E-IMZO"
+        PRODUCT_BUNDLE_IDENTIFIER: uz.iota.eimzo
+        INFOPLIST_FILE: Eimzo/Info.plist
         # The icon is a plain .icns in Resources rather than an asset catalogue: this app
         # has exactly one image asset, and a catalogue would add a compile step and a build
         # dependency for it. Every size in the file is drawn at its own size rather than
@@ -65,13 +65,13 @@ targets:
       # Xcode only needs it to exist once the link step actually runs, which
       # is after the prebuild script phase below has already created it.
       #
-      # Named `openimzoFFI`, matching the module UniFFI's generated Swift binds
-      # to (`import openimzoFFI` in macos/Generated/openimzo.swift): Clang resolves
+      # Named `eimzoFFI`, matching the module UniFFI's generated Swift binds
+      # to (`import eimzoFFI` in macos/Generated/eimzo.swift): Clang resolves
       # `import <Name>` for a framework by looking for `<Name>.framework`
       # directly, then reading whatever module its module map declares --
       # the framework's own directory name has to match the import, the
       # module name declared inside is what it uses once found.
-      - framework: openimzoFFI.framework
+      - framework: eimzoFFI.framework
         embed: false
     prebuildScripts:
       - name: Build the Rust core
@@ -83,7 +83,7 @@ targets:
           esac
           "$SRCROOT/../scripts/build-core.sh" "$PROFILE"
         basedOnDependencyAnalysis: false
-        # On a fresh clone, Generated/openimzo.swift doesn't exist yet, and it's
+        # On a fresh clone, Generated/eimzo.swift doesn't exist yet, and it's
         # listed directly as a source file above (a plain path, not a
         # generated-files pattern Xcode can infer). Without an explicit
         # output here, the build system validates every Compile Sources
@@ -93,4 +93,4 @@ targets:
         # as this phase's output tells the build system the file is produced
         # here, so that check is deferred until after the script has run.
         outputFiles:
-          - $(SRCROOT)/Generated/openimzo.swift
+          - $(SRCROOT)/Generated/eimzo.swift

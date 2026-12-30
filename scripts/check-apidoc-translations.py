@@ -3,7 +3,7 @@
 
 The `apidoc` RPC reply is a wire contract: every plugin, function and argument description in it
 is the original's own text, and websites receive it unchanged. Our own page translates it on the
-way to the screen using the table in `crates/openimzo-server/src/apidoc_text.rs`, keyed by that
+way to the screen using the table in `crates/eimzo-server/src/apidoc_text.rs`, keyed by that
 Russian source string.
 
 The failure mode that table has is silent. A string with no entry falls through and renders in
@@ -22,13 +22,13 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-TABLE_PATH = REPO_ROOT / "crates" / "openimzo-server" / "src" / "apidoc_text.rs"
+TABLE_PATH = REPO_ROOT / "crates" / "eimzo-server" / "src" / "apidoc_text.rs"
 
 
 def descriptions_the_page_receives() -> set[str]:
     """Every description in the live `apidoc` reply, asked of the dispatcher itself."""
     result = subprocess.run(
-        ["cargo", "run", "--quiet", "-p", "openimzo-cli", "--", "rpc", '{"plugin":"","name":"apidoc"}'],
+        ["cargo", "run", "--quiet", "-p", "eimzo-cli", "--", "rpc", '{"plugin":"","name":"apidoc"}'],
         cwd=REPO_ROOT, capture_output=True, text=True,
     )
     if result.returncode != 0:

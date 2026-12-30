@@ -1,8 +1,6 @@
 # Contributing
 
-OpenImzo is maintained by one person, in their spare time. There's no team behind it,
-so review and merges happen when they happen — please don't read silence as
-disinterest.
+IOTA E-IMZO is maintained by IOTA.
 
 ## Before you start
 
@@ -40,7 +38,7 @@ actually verified against. Before opening a pull request:
 
 ## Changes to the cryptography
 
-`crates/openimzo-crypto/` gets more scrutiny than the rest of the tree, not less. If your
+`crates/eimzo-crypto/` gets more scrutiny than the rest of the tree, not less. If your
 change touches `ec.rs` or `gost3410.rs`, say explicitly in the PR description what
 stays constant-time and what doesn't, and read [`SECURITY.md`](SECURITY.md) first —
 it names the properties the current code claims and the ones it explicitly does not, and

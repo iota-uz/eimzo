@@ -4,6 +4,26 @@ Versions are dates, not semantic versions (`YYYY.MM.DD`). An installed app has n
 stability for; the only question worth answering is how old the copy you are running is. Dates are
 zero-padded so a string sort matches a date sort.
 
+## 2026.12.30
+
+### Changed
+
+- **IOTA E-IMZO.** New name, icon, colours and bundle identifier (`uz.iota.eimzo`). See `NOTICE.md`.
+- The whole interface was redrawn: keys, history, sites, settings, menu bar and request windows.
+- **Touch ID works by default** on any Mac that has it. A password is typed once and opened with a
+  fingerprint afterwards, from behind a Secure Enclave key instead of a keychain item.
+- Checking for updates is off until releases have a public address.
+
+### Added
+
+- Adding keys by drag and drop, sorting, a history of signatures and expiry reminders.
+- A button that shows the password being typed.
+- `scripts/build-release.sh`, which signs and notarizes the disk image.
+
+### Fixed
+
+- The local TLS certificate is one macOS accepts, and renews itself before it expires.
+
 ## 2026.09.15
 
 ### Added

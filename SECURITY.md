@@ -1,25 +1,15 @@
 # Security Policy
 
-OpenImzo reimplements a national cryptographic signing client — the local service that
+IOTA E-IMZO reimplements a national cryptographic signing client — the local service that
 Uzbek government websites call to sign documents with a person's digital signature. It runs a WebSocket/HTTP server bound to `127.0.0.1` that any web page a
 user's browser visits can reach, by design, because that is how E-IMZO-integrated sites
 talk to it. Findings in the signing path are the most valuable thing anyone can send us.
 
-This is a one-person project with no company, no security team, and no paid support
-behind it. What follows is what we can actually commit to, not a template.
-
 ## Reporting a vulnerability
 
-Please use [GitHub's private security advisory
-form](https://github.com/ganiyevuz/openimzo/security/advisories/new) on this
-repository rather than a public issue, so a real vulnerability isn't disclosed before a
-fix exists. If that form is ever unavailable to you, open a regular issue asking to be
-pointed at another channel — don't put exploit details in it.
-
-There is no bug bounty. Expect acknowledgement on a best-effort basis, not a
-contractual SLA — realistically, days rather than hours. There are no tagged releases
-yet; report against the current state of the `main` branch. Once releases exist, only
-the most recent one is supported.
+Report it privately to the maintainers at IOTA, through a
+[security advisory](https://github.com/iota-uz/eimzo/security/advisories/new) if you have access to
+the repository. Do not open a public issue. Only the most recent release is supported.
 
 ## Scope
 
@@ -37,20 +27,10 @@ original gives when no reader is attached — so there is no live code path ther
 attack yet. Also out of scope: the original E-IMZO Java client itself. Its behaviour is
 real and its defects are real, but this repository does not control or fix it.
 
-**Where the reverse-engineering research lives.** OpenImzo's own source is entirely
-public. The research that revealed how the original E-IMZO client behaves — and where
-it has defects, including cryptographic ones — was done separately and stays in a
-private repository. It is not published here on purpose: it documents exploitable
-weaknesses in software that is currently mandatory for many people to run, and
-publishing it would be a disclosure against the original client, not documentation of
-this one. Nothing about OpenImzo's own security claims depends on that material staying
-private — everything this project asks you to trust is in this repository, and you can
-read all of it.
-
 ## The cryptography: what was done, and what it does not establish
 
-The elliptic-curve signing path (`crates/openimzo-crypto/src/ec.rs`,
-`crates/openimzo-crypto/src/gost3410.rs`) was rewritten from textbook variable-time
+The elliptic-curve signing path (`crates/eimzo-crypto/src/ec.rs`,
+`crates/eimzo-crypto/src/gost3410.rs`) was rewritten from textbook variable-time
 double-and-add over `num-bigint` to a fixed-iteration Montgomery ladder over
 `crypto-bigint`'s constant-width arithmetic, specifically because the original approach
 leaked the secret scalar's bit length and bit pattern through timing — and the two
@@ -137,7 +117,7 @@ scrubbed, and that scrubbing has been checked, not just written.
 If any of the above is wrong, out of date, or you can defeat one of the properties it
 claims, that is exactly the report we want.
 
-**Secret-derived comparisons outside `ec.rs`.** Two checks elsewhere in `openimzo-pki`
+**Secret-derived comparisons outside `ec.rs`.** Two checks elsewhere in `eimzo-pki`
 compare a value derived from a user-supplied password against a value read from an
 untrusted key file: the PKCS#12 integrity MAC (`pkcs12/pbe.rs`) and the YTKS-2
 password-check digest (`ytks.rs`). Both use `subtle::ConstantTimeEq` rather than the

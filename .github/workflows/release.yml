@@ -83,7 +83,7 @@ jobs:
       - name: Publish the hash to the job summary
         run: |
           {
-            echo "### OpenImzo unsigned build"
+            echo "### IOTA E-IMZO unsigned build"
             echo
             echo '```'
             cat dist/SHA256SUMS
@@ -108,7 +108,7 @@ jobs:
         if: ${{ !github.event.repository.private }}
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: dist/OpenImzo-unsigned-macos.zip
+          subject-path: dist/IOTA-E-IMZO-unsigned-macos.zip
 
       # Uploaded with the GitHub CLI, which is preinstalled on the runner, rather than
       # with a third-party release action. Same reason ci.yml runs no third-party
@@ -117,7 +117,7 @@ jobs:
       # write` while it does -- is the last place to run code from an author nobody
       # here has vetted.
       #
-      # The signed convenience build (OpenImzo-signed-macos.zip) is not produced here:
+      # The signed convenience build (IOTA E-IMZO-signed-macos.zip) is not produced here:
       # it needs the maintainer's actual Apple Developer ID and notarization
       # credentials, which this workflow deliberately never has access to. It is built
       # and attached to the same release by hand, from the exact unsigned .app this job
@@ -129,7 +129,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for file in dist/OpenImzo-unsigned-macos.zip dist/SHA256SUMS; do
+          for file in dist/IOTA-E-IMZO-unsigned-macos.zip dist/SHA256SUMS; do
             if [ ! -f "$file" ]; then
               echo "::error::$file was not produced by the build" >&2
               exit 1
@@ -148,13 +148,13 @@ jobs:
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$GITHUB_REF_NAME" \
               --repo "$GITHUB_REPOSITORY" \
-              --title "OpenImzo ${GITHUB_REF_NAME#v}" \
+              --title "IOTA E-IMZO ${GITHUB_REF_NAME#v}" \
               --generate-notes \
               --prerelease="$( [ "$STABLE" = true ] && echo false || echo true )"
           fi
 
           gh release upload "$GITHUB_REF_NAME" \
-            dist/OpenImzo-unsigned-macos.zip \
+            dist/IOTA-E-IMZO-unsigned-macos.zip \
             dist/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --clobber
 

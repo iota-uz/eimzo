@@ -11,7 +11,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 APP="${1:-}"
 if [ -z "$APP" ] || [ ! -d "$APP" ]; then
-  echo "usage: scripts/make-dmg.sh /path/to/OpenImzo.app [output.dmg]" >&2
+  echo "usage: scripts/make-dmg.sh /path/to/IOTA E-IMZO.app [output.dmg]" >&2
   exit 2
 fi
 
@@ -24,7 +24,7 @@ fi
 #
 # and this refuses anything else, rather than trusting that whoever ran the
 # build remembered. Checked, not asserted.
-BIN="$APP/Contents/MacOS/OpenImzo"
+BIN="$APP/Contents/MacOS/IOTA E-IMZO"
 for arch in arm64 x86_64; do
   if ! lipo -archs "$BIN" | tr ' ' '\n' | grep -qx "$arch"; then
     echo "refusing: $BIN has no $arch slice (found: $(lipo -archs "$BIN"))." >&2
@@ -33,9 +33,9 @@ for arch in arm64 x86_64; do
   fi
 done
 
-OUT="${2:-dist/OpenImzo.dmg}"
+OUT="${2:-dist/IOTA-E-IMZO.dmg}"
 mkdir -p "$(dirname "$OUT")"
-NAME="OpenImzo"
+NAME="IOTA E-IMZO"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE" "${OUT%.dmg}.rw.dmg"' EXIT
 

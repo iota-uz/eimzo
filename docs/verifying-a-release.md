@@ -1,7 +1,7 @@
 # Verifying a release
 
 This is for someone who does not want to take our word for it: you downloaded an
-OpenImzo build, and you want to know whether the bytes you got actually came from the
+IOTA E-IMZO build, and you want to know whether the bytes you got actually came from the
 source in this repository, rather than from something a compromised build machine, a
 tampered download, or a dishonest maintainer slipped in instead.
 
@@ -14,11 +14,11 @@ to not fool yourself about what a match or a mismatch means.
 
 Every release attaches two `.zip` files of the same app:
 
-- **`OpenImzo-unsigned-macos.zip`** — built by [`scripts/reproducible-build.sh`](../scripts/reproducible-build.sh)
+- **`IOTA-E-IMZO-unsigned-macos.zip`** — built by [`scripts/reproducible-build.sh`](../scripts/reproducible-build.sh)
   and nothing else. Not code-signed with any identity, not notarized. Anyone can produce
   a byte-for-byte identical copy of this one from source, and that's the whole point of
   it: it exists to be checked, not to be comfortable to run.
-- **`OpenImzo-signed-macos.zip`** — the convenience download. Signed with the
+- **`IOTA-E-IMZO-signed-macos.zip`** — the convenience download. Signed with the
   maintainer's Apple Developer ID and notarized by Apple, so Gatekeeper doesn't
   interrogate you on first launch. This is almost certainly the one you actually want to
   run day to day.
@@ -53,8 +53,8 @@ has nothing to do with tampering; see
 the worst.
 
 ```sh
-git clone https://github.com/ganiyevuz/openimzo
-cd openimzo
+git clone https://github.com/iota-uz/eimzo
+cd eimzo
 git checkout <the tag or commit the release names>
 scripts/reproducible-build.sh
 ```
@@ -80,11 +80,11 @@ attestation — see [Provenance](#provenance-the-build-log-and-the-attestation) 
 They should match exactly.
 
 If you'd rather not clone and build the whole thing just to check one number, you can
-instead just download `OpenImzo-unsigned-macos.zip` from the release and hash it
+instead just download `IOTA-E-IMZO-unsigned-macos.zip` from the release and hash it
 yourself:
 
 ```sh
-shasum -a 256 OpenImzo-unsigned-macos.zip
+shasum -a 256 IOTA-E-IMZO-unsigned-macos.zip
 ```
 
 — but doing that only tells you the file matches what GitHub is currently serving. It
@@ -95,7 +95,7 @@ compare the published hash" version as a sanity check, not the real verification
 
 ## Step 2: checking the signed download against the unsigned one
 
-Signing rewrites exactly one file in the bundle — `Contents/MacOS/OpenImzo`, the main
+Signing rewrites exactly one file in the bundle — `Contents/MacOS/IOTA E-IMZO`, the main
 executable — by appending a signature block and updating a couple of size fields in its
 Mach-O load commands to point at it. It does not rewrite anything else. Our release
 process is built to make this checkable rather than asserted: the signed `.zip` is
@@ -107,10 +107,10 @@ nothing is recompiled, relinked, or rebuilt for the signed copy. So:
 the two downloads.**
 
 ```sh
-unzip -q OpenImzo-unsigned-macos.zip -d unsigned
-unzip -q OpenImzo-signed-macos.zip -d signed
-diff -r --exclude=OpenImzo --exclude=_CodeSignature \
-  unsigned/OpenImzo.app/Contents signed/OpenImzo.app/Contents
+unzip -q IOTA-E-IMZO-unsigned-macos.zip -d unsigned
+unzip -q IOTA-E-IMZO-signed-macos.zip -d signed
+diff -r --exclude=IOTA E-IMZO --exclude=_CodeSignature \
+  unsigned/IOTA E-IMZO.app/Contents signed/IOTA E-IMZO.app/Contents
 ```
 
 A clean `diff` (no output) confirms the Info.plist, resources, and localized strings in
@@ -126,10 +126,10 @@ nothing meaningful differs, so compare with the tool that understands the differ
 applied to **both** sides, not just the signed one:
 
 ```sh
-codesign --remove-signature unsigned/OpenImzo.app/Contents/MacOS/OpenImzo
-codesign --remove-signature signed/OpenImzo.app/Contents/MacOS/OpenImzo
-diff unsigned/OpenImzo.app/Contents/MacOS/OpenImzo \
-     signed/OpenImzo.app/Contents/MacOS/OpenImzo
+codesign --remove-signature unsigned/IOTA E-IMZO.app/Contents/MacOS/IOTA E-IMZO
+codesign --remove-signature signed/IOTA E-IMZO.app/Contents/MacOS/IOTA E-IMZO
+diff unsigned/IOTA E-IMZO.app/Contents/MacOS/IOTA E-IMZO \
+     signed/IOTA E-IMZO.app/Contents/MacOS/IOTA E-IMZO
 ```
 
 Symmetrically, on purpose: `scripts/reproducible-build.sh` already runs
@@ -229,7 +229,7 @@ the workflow run, of exactly which workflow, commit, and repository produced it.
 check it without trusting anything we say about the release at all:
 
 ```sh
-gh attestation verify OpenImzo-unsigned-macos.zip --repo ganiyevuz/openimzo
+gh attestation verify IOTA-E-IMZO-unsigned-macos.zip --repo iota-uz/eimzo
 ```
 
 This tells you the artifact was built by *a* run of the named workflow at the named

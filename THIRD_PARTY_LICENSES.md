@@ -1,6 +1,6 @@
 # Third-party dependency licenses
 
-OpenImzo is licensed GPL-3.0-or-later (see [`LICENSE`](LICENSE)). That choice means
+IOTA E-IMZO is licensed GPL-3.0-or-later (see [`LICENSE`](LICENSE)). That choice means
 every dependency actually compiled into the workspace has to be license-compatible with
 it — a GPL-3.0 project can't ship with an incompatible dependency baked in, however
 useful that dependency is. This document is that check, made available for anyone to

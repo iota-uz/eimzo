@@ -29,7 +29,7 @@ would not have seen the ones it was just extended to catch.
 
 This is a source-level heuristic, not a type checker: it does not know a field's declared type,
 only the label it is called with. It is deliberately scoped to this app's own code
-(macos/OpenImzo/), not the generated FFI bindings (macos/Generated/), which carry no user-
+(macos/Eimzo/), not the generated FFI bindings (macos/Generated/), which carry no user-
 facing chrome text.
 """
 import json
@@ -38,7 +38,7 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-APP_DIR = REPO_ROOT / "macos" / "OpenImzo"
+APP_DIR = REPO_ROOT / "macos" / "Eimzo"
 CATALOG_PATH = APP_DIR / "Localizable.xcstrings"
 LANGUAGES = ("en", "ru", "uz")
 
@@ -49,7 +49,7 @@ BUILTIN_IDENTIFIERS = [
     "Picker", "SecureField", "TextField", "LabeledContent", "Menu",
     ".navigationTitle", ".accessibilityLabel",
     # Not a SwiftUI initializer: this app's own `Locale.localizedAppString(_:_:)`
-    # (macos/OpenImzo/Core/AppLanguage.swift), which resolves a catalogue key from imperative
+    # (macos/Eimzo/Core/AppLanguage.swift), which resolves a catalogue key from imperative
     # code — `CoreEngine`'s error messages, `MainWindow`'s window title, `UpdateChecker`'s
     # failure sentences. Its first argument is the key, same shape as the initializers above,
     # and until it was listed here every string reached that way was unchecked.

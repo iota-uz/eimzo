@@ -1,14 +1,15 @@
-// Draws everything the app is recognised by from one figure: the icon, the logo, the local web
-// pages' images and the disk image's background. Compiled together with the app's own
-// `Guilloche.swift`, so the icon and the keys inside the app are engraved by the same code.
+// Draws everything the app is recognised by: the icon, the logo, the local web pages' images and
+// the disk image's background. The IOTA disc, engraved with the same lattice the keys inside the
+// app are printed with (`Guilloche.swift` is compiled in).
 //
 //   scripts/make-brand.sh
 //
 import AppKit
 import SwiftUI
 
-let paper: UInt32 = 0x17181B
-let ink: UInt32 = 0xECEBE6
+let paper: UInt32 = 0x14121F
+let plateTop: UInt32 = 0xFFFFFF
+let plateBottom: UInt32 = 0xECEBF6
 
 func color(_ hex: UInt32, _ alpha: Double = 1) -> CGColor {
     CGColor(
@@ -31,14 +32,33 @@ func bitmap(_ width: Int, _ height: Int, points: NSSize, draw: (CGContext) -> Vo
     return rep
 }
 
+/// The IOTA mark: colour sweeps clockwise from straight down, round a point above the centre.
+func disc(in rect: CGRect, on context: CGContext) {
+    context.saveGState()
+    context.addEllipse(in: rect)
+    context.clip()
+    // Core Graphics has no conic gradient; slices this thin are one. Each runs on under the next.
+    let hub = CGPoint(x: rect.midX, y: rect.minY + rect.height * 0.75)
+    let slices = 1440
+    for slice in 0..<slices {
+        let t = Double(slice) / Double(slices)
+        let from = -.pi / 2 - t * 2 * .pi
+        let to = max(from - 6 * .pi / Double(slices), -2.5 * .pi)
+        context.move(to: hub)
+        for angle in [from, to] { context.addLine(to: CGPoint(x: hub.x + 2 * rect.width * cos(angle), y: hub.y + 2 * rect.width * sin(angle))) }
+        func mix(_ a: Double, _ b: Double) -> Double { (a + (b - a) * t) / 255 }
+        context.setFillColor(CGColor(srgbRed: mix(0x88, 0x5E), green: mix(0xCD, 0x36), blue: 1, alpha: 1))
+        context.fillPath()
+    }
+    context.restoreGState()
+}
+
 let mark = Guilloche.brand
 /// A finer weave, for the one place it is drawn large and pale.
 let plateRings = [
     Guilloche.Ring(middle: 0.76, width: 0.2, waves: 24, strands: 12, scallop: 0.03, flip: 1),
     Guilloche.Ring(middle: 0.42, width: 0.15, waves: 24, strands: 8, scallop: 0.012, flip: 1),
 ]
-let midRings = [Guilloche.Ring(middle: 0.68, width: 0.28, waves: 16, strands: 4, scallop: 0, flip: 1)]
-let tinyRings = [Guilloche.Ring(middle: 0.68, width: 0.3, waves: 8, strands: 2, scallop: 0, flip: 1)]
 
 func engrave(_ rings: [Guilloche.Ring], in rect: CGRect, lineWidth: Double, color: CGColor, on context: CGContext) {
     context.setStrokeColor(color)
@@ -51,8 +71,7 @@ func engrave(_ rings: [Guilloche.Ring], in rect: CGRect, lineWidth: Double, colo
     }
 }
 
-/// The icon at one pixel size. The lattice thins out as the icon shrinks, so it stays a figure
-/// rather than turning into a grey disc.
+/// The icon at one pixel size. Below 128 pixels the engraving would only blur the disc, so it goes.
 func icon(_ pixels: Int, flattened: Bool = false) -> NSBitmapImageRep {
     bitmap(pixels, pixels, points: NSSize(width: 1024, height: 1024)) { context in
         if flattened {
@@ -60,21 +79,26 @@ func icon(_ pixels: Int, flattened: Bool = false) -> NSBitmapImageRep {
             context.fill(CGRect(x: 0, y: 0, width: 1024, height: 1024))
         }
         let plate = CGRect(x: 100, y: 100, width: 824, height: 824)
-        let shape = RoundedRectangle(cornerRadius: 185, style: .continuous).path(in: plate).cgPath
-        context.addPath(shape)
-        context.setFillColor(color(paper))
-        context.fillPath()
+        context.saveGState()
+        context.addPath(RoundedRectangle(cornerRadius: 185, style: .continuous).path(in: plate).cgPath)
+        context.clip()
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        let face = CGGradient(colorsSpace: space, colors: [color(plateTop), color(plateBottom)] as CFArray, locations: [0, 1])!
+        context.drawLinearGradient(face, start: CGPoint(x: 512, y: 924), end: CGPoint(x: 512, y: 100), options: [])
+        context.restoreGState()
         context.addPath(RoundedRectangle(cornerRadius: 183, style: .continuous).path(in: plate.insetBy(dx: 2, dy: 2)).cgPath)
-        context.setStrokeColor(color(0xFFFFFF, 0.1))
+        context.setStrokeColor(color(paper, 0.12))
         context.setLineWidth(4)
         context.strokePath()
-        let onePixel = 1024 / Double(pixels)
-        if pixels >= 200 {
-            engrave(mark.rings, in: plate.insetBy(dx: 96, dy: 96), lineWidth: max(4.6, onePixel * 0.8), color: color(ink), on: context)
-        } else if pixels >= 48 {
-            engrave(midRings, in: plate.insetBy(dx: 100, dy: 100), lineWidth: max(9, onePixel * 0.7), color: color(ink), on: context)
-        } else {
-            engrave(tinyRings, in: plate.insetBy(dx: 90, dy: 90), lineWidth: onePixel * (pixels < 24 ? 0.6 : 0.95), color: color(ink), on: context)
+
+        let mark = plate.insetBy(dx: pixels >= 64 ? 142 : 110, dy: pixels >= 64 ? 142 : 110)
+        disc(in: mark, on: context)
+        if pixels >= 128 {
+            context.saveGState()
+            context.addEllipse(in: mark)
+            context.clip()
+            engrave(Guilloche.brand.rings, in: mark.insetBy(dx: 14, dy: 14), lineWidth: max(2.6, 1024 / Double(pixels) * 0.6), color: color(0xFFFFFF, 0.34), on: context)
+            context.restoreGState()
         }
     }
 }
@@ -88,9 +112,9 @@ func write(_ rep: NSBitmapImageRep, _ path: String) throws {
 func background(scale: Int) -> NSBitmapImageRep {
     let size = NSSize(width: 600, height: 400)
     return bitmap(600 * scale, 400 * scale, points: size) { context in
-        context.setFillColor(color(0xFAFAF8))
+        context.setFillColor(color(0xFBFBFE))
         context.fill(CGRect(origin: .zero, size: size))
-        engrave(plateRings, in: CGRect(x: 60, y: -30, width: 480, height: 480), lineWidth: 0.4, color: color(paper, 0.07), on: context)
+        engrave(plateRings, in: CGRect(x: 60, y: -30, width: 480, height: 480), lineWidth: 0.4, color: color(0x5E36FF, 0.13), on: context)
 
         let y = 400.0 - 190
         context.setStrokeColor(color(paper, 0.55))
@@ -107,10 +131,10 @@ func background(scale: Int) -> NSBitmapImageRep {
             ])
             line.draw(at: NSPoint(x: (600 - line.size().width) / 2, y: 400 - top - line.size().height))
         }
-        text("OpenImzo", top: 38, size: 20, weight: .semibold, alpha: 1)
-        text("Перетащите OpenImzo в папку Applications", top: 306, size: 12, weight: .regular, alpha: 0.66)
-        text("OpenImzo ilovasini Applications jildiga torting", top: 326, size: 12, weight: .regular, alpha: 0.66)
-        text("Drag OpenImzo into your Applications folder", top: 346, size: 12, weight: .regular, alpha: 0.66)
+        text("IOTA E-IMZO", top: 38, size: 20, weight: .semibold, alpha: 1)
+        text("Перетащите IOTA E-IMZO в папку Applications", top: 306, size: 12, weight: .regular, alpha: 0.66)
+        text("IOTA E-IMZO ilovasini Applications jildiga torting", top: 326, size: 12, weight: .regular, alpha: 0.66)
+        text("Drag IOTA E-IMZO into your Applications folder", top: 346, size: 12, weight: .regular, alpha: 0.66)
     }
 }
 
@@ -121,9 +145,9 @@ for points in [16, 32, 128, 256, 512] {
 }
 try write(icon(1254), "brand/logo.png")
 try write(icon(1254, flattened: true), "brand/logo-flattened.png")
-let pages = "crates/openimzo-server/resources/html"
+let pages = "crates/eimzo-server/resources/html"
 try write(icon(256), "\(pages)/icon.png")
-try write(icon(512), "\(pages)/openimzo-logo.png")
+try write(icon(512), "\(pages)/iota-logo.png")
 
 // An .ico is a six-byte header, one sixteen-byte entry per image, then the images, which may be PNG.
 let favicons = [16, 32, 48].map { size in (size, icon(size).representation(using: .png, properties: [:])!) }
